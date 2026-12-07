@@ -1055,6 +1055,9 @@ extension View {
 private struct FitRows: Layout {
     // Each group's plans, shown or not (tomorrow's beyond the few offered too)
     let totals: [FitGroup: Int]
+    // Keep a group's first rows (and its header) when they fit but its
+    // "+N more" doesn't, leaving the line off, rather than drop the group
+    var keepsFirst = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
@@ -1123,6 +1126,12 @@ private struct FitRows: Layout {
         while true {
             let extra = more(shown)
             if picked.isEmpty || used + total(extra) <= room { return shown.union(extra) }
+            if keepsFirst, let last = picked.last,
+               let group = last.map({ info[$0].group }).first(where: { $0 != .none }),
+               shown.filter({ info[$0].group == group }).count == last.filter({ info[$0].group == group }).count {
+                let others = extra.filter { info[$0].group != group }
+                if used + total(others) <= room { return shown.union(others) }
+            }
             let last = picked.removeLast()
             shown.subtract(last)
             used -= total(last)
@@ -1336,7 +1345,7 @@ private struct NextTripLarge: View {
             if !flights.isEmpty { flightsBox.padding(.top, 8) }
             if !plans.isEmpty {
                 firstDayPlans
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
         }
@@ -1388,12 +1397,13 @@ private struct NextTripLarge: View {
     // "WED DEC 9 · KOHALA COAST" and the first day's plans on the timeline,
     // then the second day's under a divider and a gray header, which go with
     // its first plan: as many as fit, first day first, "+N more" under a day
-    // cut short. When none of the second day fits it's left off altogether.
+    // cut short (left off when it alone would not fit: a day keeps the plans
+    // that do). When none of the second day fits it's left off altogether.
     // Headers and the divider carry no group, so "+N more" counts plans only.
     private var firstDayPlans: some View {
         let first = next.firstDay, second = next.secondDay
         let secondRank = day1.count + 1
-        return FitRows(totals: [.today: day1.count, .tomorrow: day2.count]) {
+        return FitRows(totals: [.today: day1.count, .tomorrow: day2.count], keepsFirst: true) {
             if !day1.isEmpty {
                 SectionLabel(text: dayLabel(first), extra: 0, color: Palette.terracotta)
                     .padding(.bottom, 4)
@@ -1409,7 +1419,7 @@ private struct NextTripLarge: View {
             if !day2.isEmpty {
                 if !day1.isEmpty {
                     Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 4)
                         .fit(rank: secondRank)
                 }
                 SectionLabel(text: dayLabel(second), extra: 0, color: day1.isEmpty ? Palette.terracotta : Palette.muted)
