@@ -367,6 +367,14 @@ async function widgetNextTrip(env, trip, days, todayISO) {
     weather: [], forecastFrom: null, hotel: null, checkIn: null, flights: [],
   };
 
+  // The first day's plans, for the space under the flights. Flights already
+  // shown in the flight box are left out of them below.
+  const firstRow = sorted.find(x => x.iso >= startISO);
+  if (firstRow) {
+    const { day } = widgetDay(firstRow.d);
+    out.firstDay = { date: wDowDate(firstRow.iso), city: day.description || '', dayId: firstRow.id, activities: day.activities };
+  }
+
   const hotelRow = sorted.find(x => x.iso >= startISO && x.d.hotel);
   if (hotelRow) { out.hotel = hotelRow.d.hotel; out.checkIn = 'Check-in ' + wShortDate(hotelRow.iso); }
 
@@ -415,6 +423,12 @@ async function widgetNextTrip(env, trip, days, todayISO) {
   }).catch(() => {});
 
   await Promise.all([weatherJob, flightsJob]);
+  if (out.firstDay) {
+    const nums = out.flights.map(f => String(f.num || '').toUpperCase()).filter(Boolean);
+    const isFlight = a => /^(✈️|✈|🛫|🛬)/.test(a.emoji || '') ||
+      nums.some(n => String(a.text || '').toUpperCase().replace(/\s+/g, '').includes(n));
+    out.firstDay.activities = out.firstDay.activities.filter(a => !(out.flights.length && isFlight(a))).slice(0, 8);
+  }
   return out;
 }
 

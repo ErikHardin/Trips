@@ -175,6 +175,16 @@ struct NextTripInfo: Decodable, Hashable {
     let hotel: String?
     let checkIn: String?
     let flights: [NextFlight]?
+    var firstDay: NextFirstDay? = nil   // nil from a Worker that predates it
+}
+
+// The trip's first day, for under the flights: "WED DEC 9 · KOHALA COAST" and
+// its plans (less the flights already shown above them)
+struct NextFirstDay: Decodable, Hashable {
+    let date: String?     // "Wed Dec 9"
+    let city: String?
+    let dayId: String?
+    let activities: [TodayActivity]?
 }
 
 private struct TodayDay: Decodable {
@@ -402,7 +412,7 @@ struct TodayWidgetView: View {
             // Not a trip day: count down to the next trip instead
             if let trip = entry.trip {
                 if family == .systemLarge, let next = entry.next {
-                    NextTripLarge(trip: trip, next: next)
+                    NextTripLarge(entry: entry, trip: trip, next: next)
                 } else {
                     NextTripMessage(trip: trip)
                 }
@@ -1296,77 +1306,101 @@ private func tripCountdown(_ trip: TodayTrip) -> String {
 
 private let okGreen = Color(hex: 0x9FD3A8)
 
-// Large, between trips: the trip itself across the top part, then the first
-// five days' weather, the first night's hotel, and the outbound flights (two
-// fit; any more are counted). Rows the trip has no data for are left out.
+// Large, between trips: the trip itself across the top, then the first five
+// days' weather, the first night's hotel, the outbound flights (two fit; any
+// more are counted), and the first day's plans in whatever room is left, as
+// many as fit. Rows the trip has no data for are left out. Without plans the
+// trip's name takes the spare room, centered above the rest.
 private struct NextTripLarge: View {
+    let entry: TodayEntry
     let trip: TodayTrip
     let next: NextTripInfo
 
     private var flights: [NextFlight] { next.flights ?? [] }
-
-    // How much taller than a plain row of days the weather is (the city names,
-    // a stop's dates and its rain note), taken out of the space above it so
-    // the flights below still fit
-    private var weatherExtra: CGFloat {
-        if let cities = next.cities, !cities.isEmpty {
-            return cities.contains { ($0.note ?? "").isEmpty == false } ? 26 : 14
-        }
-        let named = (next.weather ?? []).prefix(5).map { $0.city ?? "" }
-        return Set(named).count > 1 && !named.contains("") ? 13 : 0
-    }
+    private var plans: [TodayActivity] { next.firstDay?.activities ?? [] }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 3) {
-                Text(String((trip.emoji ?? "✈️").prefix(4)))
-                    .font(.system(size: flights.count > 1 ? 32 : 38))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(trip.name ?? "Next trip")
-                    .font(.system(size: 20, weight: .heavy))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if let label = next.datesLabel, !label.isEmpty {
-                    Text(label)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Text(tripCountdown(trip))
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Palette.terracotta)
+        VStack(alignment: .leading, spacing: 0) {
+            title
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: plans.isEmpty ? CGFloat.infinity : nil)
+                .padding(.bottom, 10)
+            weatherRow
+            if let hotel = next.hotel, !hotel.isEmpty {
+                hotelRow(hotel).padding(.top, 10)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: (flights.count > 1 ? 124 : 146) - weatherExtra)
+            if !flights.isEmpty { flightsBox.padding(.top, 8) }
+            if !plans.isEmpty {
+                firstDayPlans
+                    .padding(.top, 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 0) {
-                weatherRow
-                Spacer(minLength: 6)
-                if let hotel = next.hotel, !hotel.isEmpty {
-                    HStack(spacing: 8) {
-                        Text("🏨").font(.system(size: 14))
-                        Text(hotel)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 4)
-                        if let checkIn = next.checkIn {
-                            Text(checkIn)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                    }
-                    Spacer(minLength: 6)
-                }
-                if !flights.isEmpty { flightsBox }
+    private var title: some View {
+        VStack(spacing: 3) {
+            Text(String((trip.emoji ?? "✈️").prefix(4)))
+                .font(.system(size: plans.isEmpty ? 38 : 30))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(trip.name ?? "Next trip")
+                .font(.system(size: 20, weight: .heavy))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let label = next.datesLabel, !label.isEmpty {
+                Text(label)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+            Text(tripCountdown(trip))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Palette.terracotta)
+        }
+    }
+
+    private func hotelRow(_ hotel: String) -> some View {
+        HStack(spacing: 8) {
+            Text("🏨").font(.system(size: 14))
+            Text(hotel)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            if let checkIn = next.checkIn {
+                Text(checkIn)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+    }
+
+    // "WED DEC 9 · KOHALA COAST", then the day's plans on the timeline, as
+    // many as fit, with "+N more" under them when some don't
+    private var firstDayPlans: some View {
+        let day = next.firstDay
+        let label = [day?.date ?? "", day?.city ?? ""].filter { !$0.isEmpty }
+            .joined(separator: "  ·  ").uppercased()
+        return VStack(alignment: .leading, spacing: 5) {
+            SectionLabel(text: label.isEmpty ? "FIRST DAY" : label, extra: 0, color: Palette.terracotta)
+            FitRows(totals: [.today: plans.count]) {
+                ForEach(Array(plans.enumerated()), id: \.offset) { i, a in
+                    TimelineRow(activity: a, style: .ahead, first: i == 0, last: i == plans.count - 1,
+                                wineURL: entry.wineLink(day: day?.dayId, for: a))
+                        .tapOpens(entry.link(day: day?.dayId, for: a))
+                        .fit(rank: 1 + i, group: .today)
+                }
+                ForEach(Array(stride(from: 1, through: plans.count, by: 1)), id: \.self) { n in
+                    MoreRow(count: n).layoutValue(key: FitKey.self, value: FitInfo(group: .today, more: n))
+                }
+            }
+            .clipped()
         }
     }
 
