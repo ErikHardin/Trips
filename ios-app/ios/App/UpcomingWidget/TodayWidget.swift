@@ -175,11 +175,12 @@ struct NextTripInfo: Decodable, Hashable {
     let hotel: String?
     let checkIn: String?
     let flights: [NextFlight]?
-    var firstDay: NextFirstDay? = nil   // nil from a Worker that predates it
+    var firstDay: NextFirstDay? = nil    // nil from a Worker that predates it
+    var secondDay: NextFirstDay? = nil   // shown under the first where there's room
 }
 
-// The trip's first day, for under the flights: "WED DEC 9 · KOHALA COAST" and
-// its plans (less the flights already shown above them)
+// One of the trip's first two days, for under the flights: "WED DEC 9 · KOHALA
+// COAST" and its plans (the first day's less the flights already shown above)
 struct NextFirstDay: Decodable, Hashable {
     let date: String?     // "Wed Dec 9"
     let city: String?
@@ -1308,16 +1309,19 @@ private let okGreen = Color(hex: 0x9FD3A8)
 
 // Large, between trips: the trip itself across the top, then the first five
 // days' weather, the first night's hotel, the outbound flights (two fit; any
-// more are counted), and the first day's plans in whatever room is left, as
-// many as fit. Rows the trip has no data for are left out. Without plans the
-// trip's name takes the spare room, centered above the rest.
+// more are counted), and the first two days' plans in whatever room is left:
+// the first day's first, then the second's under a divider, as many as fit,
+// with "+N more" under a day cut short. Rows the trip has no data for are left
+// out. Without plans the trip's name takes the spare room, centered above.
 private struct NextTripLarge: View {
     let entry: TodayEntry
     let trip: TodayTrip
     let next: NextTripInfo
 
     private var flights: [NextFlight] { next.flights ?? [] }
-    private var plans: [TodayActivity] { next.firstDay?.activities ?? [] }
+    private var day1: [TodayActivity] { next.firstDay?.activities ?? [] }
+    private var day2: [TodayActivity] { next.secondDay?.activities ?? [] }
+    private var plans: [TodayActivity] { day1 + day2 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -1381,26 +1385,60 @@ private struct NextTripLarge: View {
         }
     }
 
-    // "WED DEC 9 · KOHALA COAST", then the day's plans on the timeline, as
-    // many as fit, with "+N more" under them when some don't
+    // "WED DEC 9 · KOHALA COAST" and the first day's plans on the timeline,
+    // then the second day's under a divider and a gray header, which go with
+    // its first plan: as many as fit, first day first, "+N more" under a day
+    // cut short. When none of the second day fits it's left off altogether.
+    // Headers and the divider carry no group, so "+N more" counts plans only.
     private var firstDayPlans: some View {
-        let day = next.firstDay
+        let first = next.firstDay, second = next.secondDay
+        let secondRank = day1.count + 1
+        return FitRows(totals: [.today: day1.count, .tomorrow: day2.count]) {
+            if !day1.isEmpty {
+                SectionLabel(text: dayLabel(first), extra: 0, color: Palette.terracotta)
+                    .padding(.bottom, 4)
+                    .fit(rank: 1)
+            }
+            ForEach(Array(day1.enumerated()), id: \.offset) { i, a in
+                TimelineRow(activity: a, style: .ahead, first: i == 0, last: i == day1.count - 1,
+                            wineURL: entry.wineLink(day: first?.dayId, for: a))
+                    .tapOpens(entry.link(day: first?.dayId, for: a))
+                    .fit(rank: 1 + i, group: .today)
+            }
+            moreRows(.today, upTo: day1.count)
+            if !day2.isEmpty {
+                if !day1.isEmpty {
+                    Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1)
+                        .padding(.vertical, 6)
+                        .fit(rank: secondRank)
+                }
+                SectionLabel(text: dayLabel(second), extra: 0, color: day1.isEmpty ? Palette.terracotta : Palette.muted)
+                    .padding(.bottom, 4)
+                    .fit(rank: secondRank)
+            }
+            ForEach(Array(day2.enumerated()), id: \.offset) { i, a in
+                TimelineRow(activity: a, style: .ahead, first: i == 0, last: i == day2.count - 1,
+                            wineURL: entry.wineLink(day: second?.dayId, for: a))
+                    .tapOpens(entry.link(day: second?.dayId, for: a))
+                    .fit(rank: secondRank + i, group: .tomorrow)
+            }
+            moreRows(.tomorrow, upTo: day2.count)
+        }
+        .clipped()
+    }
+
+    // "WED DEC 9 · DAY 1 - ARRIVAL"
+    private func dayLabel(_ day: NextFirstDay?) -> String {
         let label = [day?.date ?? "", day?.city ?? ""].filter { !$0.isEmpty }
             .joined(separator: "  ·  ").uppercased()
-        return VStack(alignment: .leading, spacing: 5) {
-            SectionLabel(text: label.isEmpty ? "FIRST DAY" : label, extra: 0, color: Palette.terracotta)
-            FitRows(totals: [.today: plans.count]) {
-                ForEach(Array(plans.enumerated()), id: \.offset) { i, a in
-                    TimelineRow(activity: a, style: .ahead, first: i == 0, last: i == plans.count - 1,
-                                wineURL: entry.wineLink(day: day?.dayId, for: a))
-                        .tapOpens(entry.link(day: day?.dayId, for: a))
-                        .fit(rank: 1 + i, group: .today)
-                }
-                ForEach(Array(stride(from: 1, through: plans.count, by: 1)), id: \.self) { n in
-                    MoreRow(count: n).layoutValue(key: FitKey.self, value: FitInfo(group: .today, more: n))
-                }
-            }
-            .clipped()
+        return label.isEmpty ? "FIRST DAY" : label
+    }
+
+    // A "+N more" line for each N a day could leave out; FitRows shows the one
+    // that matches
+    @ViewBuilder private func moreRows(_ group: FitGroup, upTo total: Int) -> some View {
+        ForEach(Array(stride(from: 1, through: total, by: 1)), id: \.self) { n in
+            MoreRow(count: n).layoutValue(key: FitKey.self, value: FitInfo(group: group, more: n))
         }
     }
 
