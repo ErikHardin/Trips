@@ -367,6 +367,20 @@ async function widgetNextTrip(env, trip, days, todayISO) {
     weather: [], forecastFrom: null, hotel: null, checkIn: null, flights: [],
   };
 
+  // The first two days' plans, for the space under the flights (the widget
+  // shows the second day's only where there's room). Flights already shown
+  // in the flight box are left out of the first day's below.
+  const planDay = row => {
+    const { day } = widgetDay(row.d);
+    return { date: wDowDate(row.iso), city: day.description || '', dayId: row.id, activities: day.activities.slice(0, 8) };
+  };
+  const firstRow = sorted.find(x => x.iso >= startISO);
+  if (firstRow) {
+    out.firstDay = planDay(firstRow);
+    const secondRow = sorted.find(x => x.iso > firstRow.iso && (!endISO || x.iso <= endISO));
+    if (secondRow) out.secondDay = planDay(secondRow);
+  }
+
   const hotelRow = sorted.find(x => x.iso >= startISO && x.d.hotel);
   if (hotelRow) { out.hotel = hotelRow.d.hotel; out.checkIn = 'Check-in ' + wShortDate(hotelRow.iso); }
 
@@ -415,6 +429,12 @@ async function widgetNextTrip(env, trip, days, todayISO) {
   }).catch(() => {});
 
   await Promise.all([weatherJob, flightsJob]);
+  if (out.firstDay) {
+    const nums = out.flights.map(f => String(f.num || '').toUpperCase()).filter(Boolean);
+    const isFlight = a => /^(✈️|✈|🛫|🛬)/.test(a.emoji || '') ||
+      nums.some(n => String(a.text || '').toUpperCase().replace(/\s+/g, '').includes(n));
+    out.firstDay.activities = out.firstDay.activities.filter(a => !(out.flights.length && isFlight(a)));
+  }
   return out;
 }
 
