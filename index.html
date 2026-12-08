@@ -14387,7 +14387,9 @@ async function fetchTripWeather(days, tripYear) {
 
   // Fix any city saved in the wrong place first (its saved weather is dropped
   // with it), so what follows fetches for the right one
-  await checkTripPlaces(days).catch(e => console.warn('Place check failed:', e));
+  if (placeCheckTrip(allTrips[currentTripId])) {
+    await checkTripPlaces(days).catch(e => console.warn('Place check failed:', e));
+  }
 
   const daysMap = new Map(days);
   const dateISOForDay = (day) => dayISO(day, tripYear);
@@ -15769,10 +15771,15 @@ async function getCityCoords(cityName, biasCoords = null) {
 //     farther from the rest of the trip than the saved one, or
 //   - the city is more than 400 km from the trip's other cities (two or more)
 //     and a same-named place within 150 km of them exists.
-// Each city is checked once a week per device. Admin › Place check lists them all.
+// Each city is checked once a week per device, on active and upcoming trips
+// only. Admin › Place check lists them all, in miles.
 const GEO_CHECK_KEY = 'geoChecked';
 const GEO_CHECK_TTL_MS = 7 * 864e5;
 const GEO_DISAGREE_KM = 50, GEO_FAR_KM = 400, GEO_NEAR_TRIP_KM = 150;
+
+// Past trips are left as they are: the check is for trips still ahead
+const placeCheckTrip = t => !!t && (t.status === 'active' || t.status === 'upcoming');
+const kmToMiles = km => Math.round(km * 0.621371);
 
 function geoKm(a, b) {
   const r = x => x * Math.PI / 180;
@@ -15825,13 +15832,14 @@ async function checkPlace(city, coords, others) {
 
 // Save a city's corrected location (Firebase needs an admin; on other accounts
 // it holds on this device until the next reload) and drop the weather saved for
-// it on every trip, so its days are refetched for the right place
+// it on active and upcoming trips, so their days are refetched for the right place
 async function saveCityFix(city, lat, lng) {
   const key = city.toLowerCase().replace(/[^a-z0-9]/g, '_');
   localGeoCache[key] = [lat, lng];
   try { await window._set(window._ref(window._db, `geocache/${key}`), { lat, lng, name: city, v: GEO_V, fixed: Date.now() }); } catch (e) {}
   const drops = [];
   for (const [tid, t] of Object.entries(allTrips || {})) {
+    if (!placeCheckTrip(t)) continue;
     for (const [dayId, d] of Object.entries((t && t.days) || {})) {
       if (cleanDayCity(d) === city) {
         drops.push(window._set(window._ref(window._db, `trips/${tid}/dayWeather/${dayId}`), null).catch(() => {}));
@@ -15884,7 +15892,7 @@ function renderPlaceCheck() {
   const box = document.getElementById('placeCheckContainer');
   if (!box || box.dataset.ran) return;
   box.innerHTML = `<p style="font-size:13px;color:var(--muted);margin:0 0 10px;line-height:1.45;">
-      Looks up every trip's cities again and lists any saved in the wrong place:
+      Looks up the cities on active and upcoming trips again and lists any saved in the wrong place:
       Apple Maps puts it somewhere else, or it's far from the rest of its trip.
       A wrong place gets the wrong weather, map and drive times.</p>
     <button onclick="runPlaceCheck()" id="placeCheckRun" style="background:var(--terracotta-light);border:1px solid var(--terracotta-border);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;color:var(--terracotta);cursor:pointer;">Check all trips</button>
@@ -15899,9 +15907,8 @@ window.runPlaceCheck = async function() {
   document.getElementById('placeCheckContainer').dataset.ran = '1';
   _placeCheckFixes = {};
   const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const order = { active: 0, upcoming: 1 };
-  const trips = Object.entries(allTrips || {})
-    .sort((a, b) => (order[a[1].status] ?? 2) - (order[b[1].status] ?? 2));
+  const trips = Object.entries(allTrips || {}).filter(([, t]) => placeCheckTrip(t))
+    .sort((a, b) => (a[1].status === 'active' ? 0 : 1) - (b[1].status === 'active' ? 0 : 1));
   let ok = 0, flagged = 0, done = 0;
   out.innerHTML = '<div id="placeCheckProgress" style="font-size:12px;color:var(--muted);"></div><div id="placeCheckRows"></div>';
   const rows = document.getElementById('placeCheckRows');
@@ -15932,8 +15939,8 @@ window.runPlaceCheck = async function() {
       flagged++;
       const at = await reverseGeocodePlace(coords[c][0], coords[c][1]);
       const where = at ? (at.address || at.name) : coords[c].map(x => x.toFixed(3)).join(', ');
-      const why = [disagree ? `Apple Maps puts it ${Math.round(r.appleKm)} km away` : '',
-                   far ? `${Math.round(r.farKm)} km from the trip's other places` : ''].filter(Boolean).join(' · ');
+      const why = [disagree ? `Apple Maps puts it ${kmToMiles(r.appleKm)} miles away` : '',
+                   far ? `${kmToMiles(r.farKm)} miles from the trip's other places` : ''].filter(Boolean).join(' · ');
       const fixId = 'pcfix' + Object.keys(_placeCheckFixes).length;
       if (r.fix) _placeCheckFixes[fixId] = { city: c, fix: r.fix };
       const mapLink = (p, label) => `<a href="https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${encodeURIComponent(c)}" target="_blank" style="color:var(--terracotta);">${label}</a>`;
@@ -15951,7 +15958,7 @@ window.runPlaceCheck = async function() {
   }
   progress.textContent = flagged
     ? `${flagged} place${flagged === 1 ? '' : 's'} to look at · ${ok} look right`
-    : `All ${ok} places look right ✓`;
+    : trips.length ? `All ${ok} places look right ✓` : 'No active or upcoming trips to check.';
   if (btn) { btn.disabled = false; btn.textContent = 'Check again'; }
 };
 
