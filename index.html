@@ -2282,6 +2282,19 @@ input[type="date"].form-input::-webkit-datetime-edit-fields-wrapper { padding: 0
       </div>
     </div>
 
+    <!-- PLACE CHECK -->
+    <div class="admin-section admin-only-section">
+      <div class="admin-panel">
+        <div class="admin-panel-header" id="placeCheckSectionHeader" onclick="toggleAdminSection('placeCheckSection')">
+          <div class="admin-section-title">Place check</div>
+          <span class="admin-panel-toggle" id="placeCheckSectionToggle">+</span>
+        </div>
+        <div class="admin-panel-body" id="placeCheckSectionBody" style="display:none;padding-bottom:12px;">
+          <div id="placeCheckContainer"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- CREATE TRIP PDF -->
     <div class="admin-section admin-only-section" style="padding-bottom:20px;">
       <div class="admin-panel">
@@ -14018,6 +14031,9 @@ window.toggleAdminSection = function(sectionId) {
   if (sectionId === 'notifySection' && opening) {
     loadNotifySettings();
   }
+  if (sectionId === 'placeCheckSection' && opening) {
+    renderPlaceCheck();
+  }
   if (sectionId === 'wineWidgetSection' && opening) {
     renderWineWidgetSettings();
   }
@@ -14369,6 +14385,10 @@ function wxInfo(code) {
 async function fetchTripWeather(days, tripYear) {
   tripWeatherByDay = {};
 
+  // Fix any city saved in the wrong place first (its saved weather is dropped
+  // with it), so what follows fetches for the right one
+  await checkTripPlaces(days).catch(e => console.warn('Place check failed:', e));
+
   const daysMap = new Map(days);
   const dateISOForDay = (day) => dayISO(day, tripYear);
 
@@ -14393,6 +14413,11 @@ async function fetchTripWeather(days, tripYear) {
         // Entry saved from a forecast day with no data yet (null code/temps
         // were stored as 0°/0°) — drop it and refetch.
         if (wx.code == null || wx.hi == null || wx.lo == null) { delete storedWeather[dayId]; continue; }
+        // Fetched where the city no longer is (its location was fixed since)
+        if (city && wx.lat != null && wx.lng != null) {
+          const at = await getCityCoords(city).catch(() => null);
+          if (at && geoKm(at, [wx.lat, wx.lng]) > 25) { delete storedWeather[dayId]; continue; }
+        }
         const dateISO = day ? dateISOForDay(day) : null;
         if (dateISO) {
           const d = new Date(dateISO + 'T00:00:00');
@@ -14440,10 +14465,12 @@ async function fetchTripWeather(days, tripYear) {
   }
 
   // Helper: persist weather to Firebase
-  const saveWeather = (dayId, wx, city) => {
+  // with where it was fetched, so a later fix to the city's location drops it
+  const saveWeather = (dayId, wx, city, coords) => {
     if (!currentTripId) return;
+    const at = coords ? { lat: Math.round(coords[0] * 1000) / 1000, lng: Math.round(coords[1] * 1000) / 1000 } : {};
     window._set(window._ref(window._db, `trips/${currentTripId}/dayWeather/${dayId}`),
-      { code: wx.code, hi: wx.hi, lo: wx.lo, avg: wx.avg || false, city })
+      { code: wx.code, hi: wx.hi, lo: wx.lo, avg: wx.avg || false, city, ...at })
       .catch(e => console.warn('Weather save failed:', e));
   };
 
@@ -14476,7 +14503,7 @@ async function fetchTripWeather(days, tripYear) {
         injectWeatherChip(cardId, wx, [lat, lon], city);
         tripWeatherByDay[dayId] = { wx, coords: [lat, lon], city };
         injectOverviewWeatherChip(dayId, wx, [lat, lon], city);
-        saveWeather(dayId, wx, city);
+        saveWeather(dayId, wx, city, coords);
       }
     } catch(e) { console.warn('Historical fetch failed for', city, e); }
   }
@@ -14517,7 +14544,7 @@ async function fetchTripWeather(days, tripYear) {
         injectWeatherChip(cardId, wx, [lat, lon], city);
         tripWeatherByDay[dayId] = { wx, coords: [lat, lon], city };
         injectOverviewWeatherChip(dayId, wx, [lat, lon], city);
-        saveWeather(dayId, wx, city);
+        saveWeather(dayId, wx, city, coords);
       }
     } catch(e) { console.warn('Forecast fetch failed for', city, e); }
   }
@@ -14567,7 +14594,7 @@ async function fetchTripWeather(days, tripYear) {
           injectWeatherChip(cardId, wx, [lat, lon], city);
           tripWeatherByDay[dayId] = { wx, coords: [lat, lon], city };
           injectOverviewWeatherChip(dayId, wx, [lat, lon], city);
-          saveWeather(dayId, wx, city);
+          saveWeather(dayId, wx, city, coords);
         }
       }
     } catch(e) { console.warn('Climate fetch failed for', city, e); }
@@ -15527,6 +15554,40 @@ const KNOWN_COORDS = {
   'mad airport':[40.47,-3.57],'fco airport':[41.80,12.25],'mxp airport':[45.63,8.72],
 };
 
+// KNOWN_COORDS by normalized name ("Aix-en-Provence" → "aix en provence")
+const normPlaceName = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+let _knownByNorm = null;
+function knownCoordsFor(placeOnly, whole) {
+  if (!_knownByNorm) {
+    _knownByNorm = {};
+    for (const [k, v] of Object.entries(KNOWN_COORDS)) _knownByNorm[normPlaceName(k)] = v;
+  }
+  const a = normPlaceName(placeOnly), b = normPlaceName(whole);
+  if (_knownByNorm[b]) return _knownByNorm[b];
+  // "Paris, France" is Paris; "Melbourne, Florida" is not Melbourne, Australia
+  if (_knownByNorm[a] && knownSuffixAgrees(a, b)) return _knownByNorm[a];
+  return null;
+}
+// A curated city whose name is shared elsewhere counts with a suffix only when
+// the suffix names its own country or state ("Paris, France", not "Paris,
+// Texas"). Wine regions and villages on the list keep any suffix.
+const KNOWN_REGIONS = {
+  'lyon': ['france'], 'paris': ['france'], 'london': ['england', 'uk', 'united kingdom'],
+  'berlin': ['germany'], 'sydney': ['australia', 'nsw'], 'melbourne': ['australia', 'victoria', 'vic'],
+  'adelaide': ['australia', 'sa'], 'hobart': ['australia', 'tasmania'], 'porto': ['portugal'],
+  'lisbon': ['portugal'], 'cape town': ['south africa'], 'durban': ['south africa'],
+  'bangkok': ['thailand'], 'hanoi': ['vietnam'], 'auckland': ['new zealand', 'nz'],
+  'wellington': ['new zealand', 'nz'], 'queenstown': ['new zealand', 'nz'], 'milan': ['italy'],
+  'dubai': ['uae', 'united arab emirates'], 'new york': ['ny', 'usa', 'new york'],
+  'washington dc': ['usa', 'dc'], 'cannes': ['france'], 'marseille': ['france'],
+};
+function knownSuffixAgrees(place, whole) {
+  const suffix = ' ' + whole.slice(place.length).trim() + ' ';
+  const regions = KNOWN_REGIONS[place];
+  return !regions || regions.some(r => suffix.includes(' ' + r + ' '));
+}
+
 let _mapboxToken = null;
 async function getMapboxToken() {
   if (_mapboxToken) return _mapboxToken;
@@ -15563,12 +15624,13 @@ async function getCityCoords(cityName, biasCoords = null) {
   if (lower === 'home' || lower === 'in flight' || lower === 'home!' ) return null;
   if (lower.startsWith('in flight') || lower.startsWith('fly out') || lower.startsWith('home')) return null;
 
-  // 1. Check curated table — match only against the place name (before any comma context suffix)
-  // e.g. "Domaine Tempier, Bandol" should NOT hit "bandol" in KNOWN_COORDS
+  // 1. Check curated table: the whole name, or the place name before any comma
+  // context suffix, exactly. Not part of a name: "Melbourne, Florida" isn't
+  // Melbourne, Australia, nor "Porto Cervo" Porto ("Melbourne, Australia" and
+  // "Luz, Lagos" still are). "Domaine Tempier, Bandol" doesn't hit "bandol".
   const placeOnly = lower.includes(',') ? lower.split(',')[0].trim() : lower;
-  for (const [k, v] of Object.entries(KNOWN_COORDS)) {
-    if (placeOnly === k || placeOnly.includes(k) || k.includes(placeOnly)) return v;
-  }
+  const known = knownCoordsFor(placeOnly, lower);
+  if (known) return known;
 
   const cacheKey = lower.replace(/[^a-z0-9]/g,'_');
 
@@ -15695,6 +15757,215 @@ async function getCityCoords(cityName, biasCoords = null) {
   try { await window._set(window._ref(window._db, `geocache/${cacheKey}`), { notFound: true, v: GEO_V }); } catch(e) {}
   return null;
 }
+
+// ── Place check ──
+// A city's location is saved once (geocache) and then used everywhere: its
+// weather, the map, drive times, its time zone, and the Worker's widgets. A
+// wrong first answer used to stick for good: an older lookup put
+// "Kailua-Kona" in Kailua on Oahu, so the Big Island trip got Oahu's rain.
+// checkTripPlaces compares each of a trip's cities with a fresh Apple Maps
+// lookup and with the trip's other cities, and fixes the saved location when:
+//   - Apple Maps puts the city more than 50 km away, and its answer isn't
+//     farther from the rest of the trip than the saved one, or
+//   - the city is more than 400 km from the trip's other cities (two or more)
+//     and a same-named place within 150 km of them exists.
+// Each city is checked once a week per device. Admin › Place check lists them all.
+const GEO_CHECK_KEY = 'geoChecked';
+const GEO_CHECK_TTL_MS = 7 * 864e5;
+const GEO_DISAGREE_KM = 50, GEO_FAR_KM = 400, GEO_NEAR_TRIP_KM = 150;
+
+function geoKm(a, b) {
+  const r = x => x * Math.PI / 180;
+  const dLat = r(b[0] - a[0]), dLng = r(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+// The day's city as weather and maps use it, or '' for travel days
+function cleanDayCity(day) {
+  const c = String((day && day.city) || '').replace(/[🛬🚗✈️🏠]/g, '').trim();
+  const l = c.toLowerCase();
+  if (!c || l === 'home' || l === 'home!' || l.startsWith('in flight') || l.startsWith('fly out') || l.startsWith('home')) return '';
+  return c;
+}
+
+function tripCities(days) {
+  return [...new Set((days || []).map(([, d]) => cleanDayCity(d)).filter(Boolean))];
+}
+
+// Middle of a set of places (median lat and lng, so one stray doesn't pull it)
+function geoMiddle(list) {
+  const mid = a => { const s = [...a].sort((x, y) => x - y); const n = s.length;
+    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+  return [mid(list.map(c => c[0])), mid(list.map(c => c[1]))];
+}
+
+// Is the saved location for a city right? → { city, coords, apple, appleKm,
+// farKm, fix } where fix is [lat, lng] to save instead, or null. `others` are
+// the trip's other cities' coordinates.
+async function checkPlace(city, coords, others) {
+  const out = { city, coords, apple: null, appleKm: null, farKm: null, fix: null };
+  if (!coords) return out;
+  const [hit] = await searchPlaces(city, null, 1);   // throws offline: checked again next time
+  if (hit) {
+    out.apple = [hit.lat, hit.lng];
+    out.appleKm = geoKm(coords, out.apple);
+  }
+  const mid = others.length >= 2 ? geoMiddle(others) : null;
+  if (mid) out.farKm = geoKm(coords, mid);
+  if (out.appleKm != null && out.appleKm > GEO_DISAGREE_KM && (!mid || geoKm(out.apple, mid) <= out.farKm)) {
+    out.fix = out.apple;
+  } else if (mid && out.farKm > GEO_FAR_KM) {
+    const near = await searchPlaces(city, mid, 5).catch(() => []);
+    const h = near.find(x => geoKm([x.lat, x.lng], mid) < GEO_NEAR_TRIP_KM);
+    if (h) out.fix = [h.lat, h.lng];
+  }
+  return out;
+}
+
+// Save a city's corrected location (Firebase needs an admin; on other accounts
+// it holds on this device until the next reload) and drop the weather saved for
+// it on every trip, so its days are refetched for the right place
+async function saveCityFix(city, lat, lng) {
+  const key = city.toLowerCase().replace(/[^a-z0-9]/g, '_');
+  localGeoCache[key] = [lat, lng];
+  try { await window._set(window._ref(window._db, `geocache/${key}`), { lat, lng, name: city, v: GEO_V, fixed: Date.now() }); } catch (e) {}
+  const drops = [];
+  for (const [tid, t] of Object.entries(allTrips || {})) {
+    for (const [dayId, d] of Object.entries((t && t.days) || {})) {
+      if (cleanDayCity(d) === city) {
+        drops.push(window._set(window._ref(window._db, `trips/${tid}/dayWeather/${dayId}`), null).catch(() => {}));
+      }
+    }
+  }
+  await Promise.all(drops);
+}
+
+function geoCheckedMap() {
+  try { return JSON.parse(localStorage.getItem(GEO_CHECK_KEY) || '{}'); } catch (e) { return {}; }
+}
+
+// Check a trip's cities (each once a week on this device) and fix any that are
+// wrong. → the cities fixed.
+async function checkTripPlaces(days) {
+  const fixed = new Set();
+  const cities = tripCities(days);
+  if (!cities.length) return fixed;
+  const coords = {};
+  for (const c of cities) {
+    // Curated places are right by definition
+    const lower = c.toLowerCase();
+    if (knownCoordsFor(lower.includes(',') ? lower.split(',')[0].trim() : lower, lower)) continue;
+    coords[c] = await getCityCoords(c).catch(() => null);
+  }
+  const checked = geoCheckedMap();
+  const now = Date.now();
+  for (const c of Object.keys(coords)) {
+    if (!coords[c] || now - (checked[c] || 0) < GEO_CHECK_TTL_MS) continue;
+    const others = Object.entries(coords).filter(([o, v]) => o !== c && v).map(([, v]) => v);
+    const r = await checkPlace(c, coords[c], others).catch(() => null);
+    if (!r) continue;   // no answer: try again next time
+    if (r.fix) {
+      console.warn('Place check: moved', c, 'from', coords[c], 'to', r.fix);
+      await saveCityFix(c, r.fix[0], r.fix[1]);
+      coords[c] = r.fix;
+      fixed.add(c);
+    }
+    checked[c] = now;
+  }
+  try { localStorage.setItem(GEO_CHECK_KEY, JSON.stringify(checked)); } catch (e) {}
+  return fixed;
+}
+
+// Admin › Place check: every trip's cities, looked up again, with the ones that
+// look wrong (see checkTripPlaces) listed with where they're saved and a fix
+let _placeCheckFixes = {};
+function renderPlaceCheck() {
+  const box = document.getElementById('placeCheckContainer');
+  if (!box || box.dataset.ran) return;
+  box.innerHTML = `<p style="font-size:13px;color:var(--muted);margin:0 0 10px;line-height:1.45;">
+      Looks up every trip's cities again and lists any saved in the wrong place:
+      Apple Maps puts it somewhere else, or it's far from the rest of its trip.
+      A wrong place gets the wrong weather, map and drive times.</p>
+    <button onclick="runPlaceCheck()" id="placeCheckRun" style="background:var(--terracotta-light);border:1px solid var(--terracotta-border);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;color:var(--terracotta);cursor:pointer;">Check all trips</button>
+    <div id="placeCheckResults" style="margin-top:12px;"></div>`;
+}
+
+window.runPlaceCheck = async function() {
+  const btn = document.getElementById('placeCheckRun');
+  const out = document.getElementById('placeCheckResults');
+  if (!out) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  document.getElementById('placeCheckContainer').dataset.ran = '1';
+  _placeCheckFixes = {};
+  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const order = { active: 0, upcoming: 1 };
+  const trips = Object.entries(allTrips || {})
+    .sort((a, b) => (order[a[1].status] ?? 2) - (order[b[1].status] ?? 2));
+  let ok = 0, flagged = 0, done = 0;
+  out.innerHTML = '<div id="placeCheckProgress" style="font-size:12px;color:var(--muted);"></div><div id="placeCheckRows"></div>';
+  const rows = document.getElementById('placeCheckRows');
+  const progress = document.getElementById('placeCheckProgress');
+  for (const [tid, t] of trips) {
+    progress.textContent = `Checking ${++done} of ${trips.length}: ${t.name || 'Untitled'}…`;
+    const days = Object.entries((t && t.days) || {});
+    const coords = {};
+    for (const c of tripCities(days)) {
+      const lower = c.toLowerCase();
+      if (knownCoordsFor(lower.includes(',') ? lower.split(',')[0].trim() : lower, lower)) { ok++; continue; }
+      coords[c] = await getCityCoords(c).catch(() => null);
+    }
+    const tripRows = [];
+    for (const c of Object.keys(coords)) {
+      if (!coords[c]) {
+        flagged++;
+        tripRows.push(`<div style="font-size:13px;padding:6px 0;"><b>${esc(c)}</b> <span style="color:var(--muted);">— not found by any map service (no weather or map)</span></div>`);
+        continue;
+      }
+      const others = Object.entries(coords).filter(([o, v]) => o !== c && v).map(([, v]) => v);
+      let r;
+      try { r = await checkPlace(c, coords[c], others); }
+      catch (e) { tripRows.push(`<div style="font-size:13px;padding:6px 0;"><b>${esc(c)}</b> <span style="color:var(--muted);">— couldn't check (offline?)</span></div>`); continue; }
+      const disagree = r.appleKm != null && r.appleKm > GEO_DISAGREE_KM;
+      const far = r.farKm != null && r.farKm > GEO_FAR_KM;
+      if (!disagree && !far) { ok++; continue; }
+      flagged++;
+      const at = await reverseGeocodePlace(coords[c][0], coords[c][1]);
+      const where = at ? (at.address || at.name) : coords[c].map(x => x.toFixed(3)).join(', ');
+      const why = [disagree ? `Apple Maps puts it ${Math.round(r.appleKm)} km away` : '',
+                   far ? `${Math.round(r.farKm)} km from the trip's other places` : ''].filter(Boolean).join(' · ');
+      const fixId = 'pcfix' + Object.keys(_placeCheckFixes).length;
+      if (r.fix) _placeCheckFixes[fixId] = { city: c, fix: r.fix };
+      const mapLink = (p, label) => `<a href="https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${encodeURIComponent(c)}" target="_blank" style="color:var(--terracotta);">${label}</a>`;
+      tripRows.push(`<div id="${fixId}" style="font-size:13px;padding:8px 0;border-top:1px solid var(--border);">
+        <div><b>${esc(c)}</b> is saved at ${esc(where)} (${mapLink(coords[c], 'map')})</div>
+        <div style="color:var(--muted);font-size:12px;margin:2px 0 6px;">⚠️ ${esc(why)}</div>
+        ${r.fix ? `<button onclick="applyPlaceFix('${fixId}')" style="background:var(--terracotta-light);border:1px solid var(--terracotta-border);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:500;color:var(--terracotta);cursor:pointer;">Fix it</button>
+                    <span style="font-size:12px;margin-left:8px;">moves it to ${mapLink(r.fix, 'this spot')}</span>`
+               : `<span style="font-size:12px;color:var(--muted);">No better match found. Edit the day's city to be more specific (e.g. add the state or country).</span>`}
+      </div>`);
+    }
+    if (tripRows.length) {
+      rows.insertAdjacentHTML('beforeend', `<div style="margin:12px 0 2px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;">${esc((t.emoji || '') + ' ' + (t.name || 'Untitled'))}</div>` + tripRows.join(''));
+    }
+  }
+  progress.textContent = flagged
+    ? `${flagged} place${flagged === 1 ? '' : 's'} to look at · ${ok} look right`
+    : `All ${ok} places look right ✓`;
+  if (btn) { btn.disabled = false; btn.textContent = 'Check again'; }
+};
+
+window.applyPlaceFix = async function(fixId) {
+  const f = _placeCheckFixes[fixId];
+  const row = document.getElementById(fixId);
+  if (!f || !row) return;
+  await saveCityFix(f.city, f.fix[0], f.fix[1]);
+  const checked = geoCheckedMap(); checked[f.city] = Date.now();
+  try { localStorage.setItem(GEO_CHECK_KEY, JSON.stringify(checked)); } catch (e) {}
+  const at = await reverseGeocodePlace(f.fix[0], f.fix[1]);
+  row.innerHTML = `<div style="font-size:13px;"><b>${f.city.replace(/</g, '&lt;')}</b> moved to ${(at ? (at.address || at.name) : f.fix.join(', ')).replace(/</g, '&lt;')} ✓</div>
+    <div style="color:var(--muted);font-size:12px;">Its weather refetches the next time a trip with it opens.</div>`;
+};
 
 // AI fallback for activity place-name extraction — used only when the regex-based
 // extraction + geocoding waterfall fails to resolve a drive-flagged activity's location.
