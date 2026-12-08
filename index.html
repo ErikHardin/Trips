@@ -1622,6 +1622,19 @@ input[type="date"].form-input::-webkit-datetime-edit-fields-wrapper { padding: 0
 .weather-chip:hover { opacity: 0.75; }
 .weather-chip .wx-icon { font-size: 13px; line-height: 1; }
 .weather-chip .wx-temp { font-weight: 500; color: var(--blue); }
+/* The day's weather with its sunrise/sunset chip stacked under it: both
+   chips the same height, and stretched to the wider one's width */
+.wx-stack { display: inline-flex; flex-direction: column; align-items: stretch; gap: 3px; flex-shrink: 0; }
+.wx-stack > .weather-chip, .wx-stack > .sun-chip { box-sizing: border-box; height: 20px; justify-content: center; }
+.sun-chip {
+  display: inline-flex; align-items: center;
+  font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+  background: var(--gold-light); border-radius: 20px;
+  padding: 2px 8px; white-space: nowrap;
+}
+.sun-chip b { font-weight: 500; color: var(--gold); margin-right: 1px; }
+.sun-chip b + span { margin-right: 3px; }
+.sun-chip span:last-child { margin-right: 0; }
 .ov-weather-chip {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 11px; color: var(--muted);
@@ -14775,14 +14788,101 @@ function injectWeatherChip(cardId, wx, coords, city) {
   chip.innerHTML = '<span class="wx-icon">' + icon + '</span>' +
     '<span class="wx-temp">' + prefix + wx.hi + '°</span>' +
     '<span style="color:var(--muted);font-size:10px;">/' + prefix + wx.lo + '°</span>';
+  // The weather chip and, under it, the day's sunrise/sunset chip
+  const oldStack = header.querySelector('.wx-stack');
+  if (oldStack) oldStack.remove();
+  const stack = document.createElement('div');
+  stack.className = 'wx-stack';
+  stack.appendChild(chip);
   const chipsRow = header.querySelector('.day-chips-row');
   if (chipsRow) {
-    chipsRow.appendChild(chip);
+    chipsRow.appendChild(stack);
   } else {
     const rightCol = header.querySelector('.day-right-col');
-    if (rightCol) rightCol.appendChild(chip);
-    else { const chevron = header.querySelector('.day-chevron'); header.insertBefore(chip, chevron); }
+    if (rightCol) rightCol.appendChild(stack);
+    else { const chevron = header.querySelector('.day-chevron'); header.insertBefore(stack, chevron); }
   }
+  addSunChip(stack, cardId.replace(/^dc-/, ''), coords);
+}
+
+// ── Sunrise / sunset under each itinerary day's weather ──
+// Worked out on the device for the day's date and city (accurate to about a
+// minute, for any date, so far-off "typical weather" days get exact times),
+// then shown in the city's own time zone, which is looked up once per place.
+async function addSunChip(stack, dayId, coords) {
+  if (!coords || !currentTripId) return;
+  const trip = allTrips[currentTripId];
+  const iso = dayISO(trip?.days?.[dayId], trip?.year);
+  if (!iso) return;
+  const sun = sunTimesUTC(coords[0], coords[1], iso);
+  if (!sun) return;   // polar day or night: no sunrise that date
+  const tz = await placeTimezone(coords);
+  if (!tz || !stack.isConnected) return;
+  const old = stack.querySelector('.sun-chip');
+  if (old) old.remove();
+  const chip = document.createElement('div');
+  chip.className = 'sun-chip';
+  chip.title = 'Sunrise ' + sunClock(sun.rise, tz) + ', sunset ' + sunClock(sun.set, tz) + ' (local time)';
+  chip.innerHTML = '<b>↑</b><span>' + sunClock(sun.rise, tz) + '</span><b>↓</b><span>' + sunClock(sun.set, tz) + '</span>';
+  stack.appendChild(chip);
+}
+
+// Sunrise and sunset on the local date `iso` at lat/lng, as UTC Dates, or
+// null when the sun doesn't rise or set that day. The sunrise equation
+// (NOAA's simplified form), with the standard -0.833° horizon for refraction
+// and the sun's radius.
+function sunTimesUTC(lat, lng, iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const rad = Math.PI / 180;
+  const jdNoon = Date.UTC(y, m - 1, d, 12) / 864e5 + 2440587.5;
+  const n = Math.round(jdNoon - 2451545.0 + 0.0008);
+  const jStar = n - lng / 360;
+  const M = (357.5291 + 0.98560028 * jStar) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lambda = (M + C + 180 + 102.9372) % 360;
+  const jTransit = 2451545.0 + jStar + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lambda * rad);
+  const sinDec = Math.sin(lambda * rad) * Math.sin(23.4397 * rad);
+  const cosDec = Math.cos(Math.asin(sinDec));
+  const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sinDec) / (Math.cos(lat * rad) * cosDec);
+  if (!(cosW >= -1 && cosW <= 1)) return null;
+  const w = Math.acos(cosW) / rad / 360;
+  const toDate = jd => new Date((jd - 2440587.5) * 864e5);
+  return { rise: toDate(jTransit - w), set: toDate(jTransit + w) };
+}
+
+// "6:58": the hour and minute in `tz`, 12-hour, no am/pm (the chip's ↑ and ↓ say which)
+function sunClock(date, tz) {
+  let f = _tzFmt.get('S|' + tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US-u-nu-latn', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
+    _tzFmt.set('S|' + tz, f);
+  }
+  return f.formatToParts(date).filter(p => p.type === 'hour' || p.type === 'minute').map(p => p.value).join(':');
+}
+
+// IANA time zone at coords, from Open-Meteo's metadata (no weather asked for).
+// Cached by place (to ~10 km) in memory and on the device; zones rarely change.
+const SUN_TZ_KEY = 'hardinTripsSunTZ.v1';
+const _sunTz = new Map();   // place key -> zone, or a Promise while it's being looked up
+function placeTimezone(coords) {
+  const key = (+coords[0]).toFixed(1) + ',' + (+coords[1]).toFixed(1);
+  if (_sunTz.has(key)) return Promise.resolve(_sunTz.get(key));
+  let disk = {};
+  try { disk = JSON.parse(localStorage.getItem(SUN_TZ_KEY) || '{}') || {}; } catch(e) {}
+  if (disk[key]) { _sunTz.set(key, disk[key]); return Promise.resolve(disk[key]); }
+  const p = fetch('https://api.open-meteo.com/v1/forecast?latitude=' + coords[0] + '&longitude=' + coords[1] + '&timezone=auto')
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      const tz = data && typeof data.timezone === 'string' && data.timezone !== 'GMT' ? data.timezone : null;
+      if (!tz) { _sunTz.delete(key); return null; }
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });   // throws on a zone this device doesn't know
+      _sunTz.set(key, tz);
+      try { const all = JSON.parse(localStorage.getItem(SUN_TZ_KEY) || '{}') || {}; all[key] = tz; localStorage.setItem(SUN_TZ_KEY, JSON.stringify(all)); } catch(e) {}
+      return tz;
+    })
+    .catch(() => { _sunTz.delete(key); return null; });
+  _sunTz.set(key, p);
+  return p;
 }
 
 function injectOverviewWeatherChip(dayId, wx, coords, city) {
