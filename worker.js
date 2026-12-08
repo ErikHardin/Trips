@@ -414,7 +414,7 @@ async function widgetNextTrip(env, trip, days, todayISO) {
     const formatted = String(leg.formatted || '').trim();
     const t = wFlightTimes(formatted);
     const key = (leg.num + '_' + leg.dateISO).replace(/[^A-Za-z0-9_-]/g, '');
-    const st = await fbGet(env, 'pushState/flights/' + key).catch(() => null);
+    const st = wLegState(await fbGet(env, 'pushState/flights/' + key).catch(() => null), leg);
     return Object.assign({
       name: names[formatted] || '',
       num: leg.num,
@@ -532,6 +532,20 @@ function wFlightTimes(formatted) {
   };
 }
 
+// The airport a trip's flight leaves from ("DEN"), from its saved text, or ''
+function wLegOrigin(leg) {
+  const from = wFlightTimes(leg && leg.formatted).route.split(' → ')[0];
+  return /^[A-Z]{3}$/.test(from) ? from : '';
+}
+
+// The flight-alert cron's saved lookup for a leg, or null when it's for
+// another leg with the same number: UA1758 flies MSN → DEN and then DEN → KOA
+// on the same day, and a lookup could store the wrong one
+function wLegState(st, leg) {
+  const from = wLegOrigin(leg);
+  return st && from && st.from && st.from !== from ? null : st;
+}
+
 // Today's flights for the widget: "UA100 · DEN → LIS · 8:00am", and under it
 // "On time · Gate B31 · arrives 12:53pm" from the flight-alert cron's last
 // lookup. `detail` is what the widget shows; `status` and `ok` are for a
@@ -544,7 +558,7 @@ async function widgetFlights(env, trip, dateISO) {
   const now = Date.now();
   const rows = await Promise.all(legs.map(async (leg, i) => {
     const key = (leg.num + '_' + leg.dateISO).replace(/[^A-Za-z0-9_-]/g, '');
-    const st = await fbGet(env, 'pushState/flights/' + key).catch(() => null);
+    const st = wLegState(await fbGet(env, 'pushState/flights/' + key).catch(() => null), leg);
     if (wFlightLanded(st, now)) return null;
     const local = (st && (st.depLocal || st.schedLocal)) || wFlightTimes(leg.formatted).departs;
     return { row: widgetFlightRow(leg, st), utc: (st && (st.depUtc || st.schedUtc)) || null, mins: wActStartMinutes(local), i };
@@ -591,7 +605,7 @@ async function widgetJourneys(env, trip, dateISO) {
     states[num] = await fbGet(env, 'pushState/flights/' + key).catch(() => null);
   }));
   const info = leg => {
-    const st = states[leg.num];
+    const st = wLegState(states[leg.num], leg);
     const t = wFlightTimes(leg.formatted);
     const s = wFlightStatus(st);
     const looked = st && (st.depLocal || st.schedLocal);
@@ -3078,14 +3092,18 @@ const aeroLocal = t => {
   return (h % 12 || 12) + ':' + m[2] + (h < 12 ? 'am' : 'pm');
 };
 
-async function lookupFlight(env, num, dateISO) {
+// `from`: the trip's departure airport. One flight number can fly several
+// legs a day (UA1758: MSN → DEN, then DEN → KOA), so take the leg leaving
+// from there, and none at all rather than another leg.
+async function lookupFlight(env, num, dateISO, from) {
   if (!env.AERODATABOX_KEY) return null;
   const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(num) + '/' + dateISO,
     { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
   if (!r.ok) return null;
-  const list = await r.json().catch(() => null);
-  const f = Array.isArray(list) ? list[0] : list;
-  if (!f || !f.departure) return null;
+  const data = await r.json().catch(() => null);
+  const list = (Array.isArray(data) ? data : [data]).filter(x => x && x.departure);
+  const f = from ? list.find(x => (x.departure.airport && x.departure.airport.iata) === from) : list[0];
+  if (!f) return null;
   const dep = f.departure, arr = f.arrival || {};
   const best = x => (x.revisedTime || x.predictedTime || x.scheduledTime || {});
   return {
@@ -3174,7 +3192,10 @@ async function runFlightAlerts(env, tripId, trip, recipients, prefsOf, flightSta
   const today = new Date(now).toISOString().slice(0, 10);
   for (const leg of tripFlightLegs(trip)) {
     const key = (leg.num + '_' + leg.dateISO).replace(/[^A-Za-z0-9_-]/g, '');
-    let st = flightState[key] || null;
+    const origin = wLegOrigin(leg);
+    // A saved lookup for another leg of the same flight number is dropped
+    // (looked up again now, its gate and delay not compared against)
+    let st = wLegState(flightState[key] || null, leg);
     // Only legs from yesterday (still in the air) to tomorrow (check-in)
     const dayDiff = (Date.parse(leg.dateISO) - Date.parse(today)) / 864e5;
     if (dayDiff < -1 || dayDiff > 1) continue;
@@ -3183,11 +3204,11 @@ async function runFlightAlerts(env, tripId, trip, recipients, prefsOf, flightSta
     const depAt = st && (st.depUtc || st.schedUtc);
     const pollEvery = wFlightPollEvery(depAt, now);
     if (!st || now - (st.at || 0) >= pollEvery) {
-      let info = await lookupFlight(env, leg.num, leg.dateISO).catch(() => null);
+      let info = await lookupFlight(env, leg.num, leg.dateISO, origin).catch(() => null);
       // A later leg of a connection can leave the next day
       if (!info && leg.idx > 0) {
         const next = new Date(Date.parse(leg.dateISO) + 864e5).toISOString().slice(0, 10);
-        info = await lookupFlight(env, leg.num, next).catch(() => null);
+        info = await lookupFlight(env, leg.num, next, origin).catch(() => null);
       }
       if (info) await addFlightAware(env, leg, info, st || {}, now);
       const prev = st || {};
