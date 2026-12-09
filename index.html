@@ -2758,7 +2758,7 @@ function setupOfflineDetection() {
 </script>
 
 <script>
-window.BUILD_INFO = { prNumber: 441 };
+window.BUILD_INFO = { prNumber: 442 };
 // CARTO now requires a key on basemap tile requests; domain-restricted to this app's hosts in the CARTO dashboard.
 const CARTO_API_KEY = 'cb1_2v4s_1_3be512d8ae28ce0b156016b3';
 const CARTO_TILE_URL = `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
@@ -11038,7 +11038,7 @@ function openWeatherModal(city, coords, isAvg, wx) {
   const end   = new Date(today); end.setDate(end.getDate() + 13);
   const fmt   = localISO;
   fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
-    '&daily=weathercode,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&start_date=' + fmt(today) + '&end_date=' + fmt(end))
+    '&daily=weathercode,temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&start_date=' + fmt(today) + '&end_date=' + fmt(end))
     .then(r => r.json())
     .then(data => {
       if (!data.daily || !data.daily.time.length) {
@@ -11051,7 +11051,9 @@ function openWeatherModal(city, coords, isAvg, wx) {
       data.daily.time.forEach((date, i) => {
         const d    = new Date(date + 'T00:00:00');
         const label = DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate();
-        const { icon, label: cond } = wxInfo(data.daily.weathercode[i]);
+        const { icon, label: cond } = wxInfo(wxSkyCode(data.daily.weathercode[i],
+          data.daily.cloud_cover_mean && data.daily.cloud_cover_mean[i],
+          data.daily.precipitation_probability_max && data.daily.precipitation_probability_max[i]));
         const hi = Math.round(data.daily.temperature_2m_max[i]);
         const lo = Math.round(data.daily.temperature_2m_min[i]);
         html += '<div class="wx-forecast-row">' +
@@ -14383,7 +14385,8 @@ window.confirmUpcomingAdd = async function() {
 // ════════════════════════════════════════
 function wxInfo(code) {
   if (code === 0)  return { icon: '☀️',  label: 'Clear' };
-  if (code <= 2)   return { icon: '⛅',  label: 'Partly cloudy' };
+  if (code === 1)  return { icon: '🌤️', label: 'Mostly sunny' };
+  if (code === 2)  return { icon: '⛅',  label: 'Partly cloudy' };
   if (code === 3)  return { icon: '☁️',  label: 'Overcast' };
   if (code <= 49)  return { icon: '🌫️', label: 'Foggy' };
   if (code <= 57)  return { icon: '🌦️', label: 'Drizzle' };
@@ -14393,6 +14396,20 @@ function wxInfo(code) {
   if (code <= 86)  return { icon: '🌨️', label: 'Snow showers' };
   if (code <= 99)  return { icon: '⛈️',  label: 'Thunderstorm' };
   return { icon: '🌡️', label: '' };
+}
+
+// Open-Meteo's daily code is the day's worst hour, so a brief patch of mist
+// turns a sunny day into "fog" (Hawaii showed fog all week). For fog days,
+// pick the sky from the day's average cloud cover and rain chance instead,
+// keeping fog only when the day really is socked in.
+function wxSkyCode(code, cloud, rain) {
+  if ((code !== 45 && code !== 48) || cloud == null) return code;
+  if (rain != null && rain >= 50) return 51;
+  if (cloud >= 90) return code;
+  if (cloud < 25) return 0;
+  if (cloud < 50) return 1;
+  if (cloud < 75) return 2;
+  return 3;
 }
 
 async function fetchTripWeather(days, tripYear) {
@@ -14499,14 +14516,16 @@ async function fetchTripWeather(days, tripYear) {
       const startDate = dates[0];
       const endDate   = dates[dates.length - 1];
       const url = 'https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon +
-        '&daily=weathercode,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
+        '&daily=weathercode,temperature_2m_max,temperature_2m_min,cloud_cover_mean&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
       const res  = await fetch(url);
       const data = await res.json();
       if (!data.daily) continue;
       const wxByDate = {};
       data.daily.time.forEach((date, i) => {
         wxByDate[date] = {
-          code: data.daily.weathercode[i],
+          code: wxSkyCode(data.daily.weathercode[i],
+            data.daily.cloud_cover_mean && data.daily.cloud_cover_mean[i],
+            data.daily.precipitation_probability_max && data.daily.precipitation_probability_max[i]),
           hi:   data.daily.temperature_2m_max[i] == null ? null : Math.round(data.daily.temperature_2m_max[i]),
           lo:   data.daily.temperature_2m_min[i] == null ? null : Math.round(data.daily.temperature_2m_min[i]),
           avg:  false
@@ -14533,14 +14552,16 @@ async function fetchTripWeather(days, tripYear) {
       const startDate = dates.reduce((a,b) => a < b ? a : b);
       const endDate   = dates.reduce((a,b) => a > b ? a : b);
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
-        '&daily=weathercode,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
+        '&daily=weathercode,temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
       const res  = await fetch(url);
       const data = await res.json();
       if (!data.daily) continue;
       const wxByDate = {};
       data.daily.time.forEach((date, i) => {
         wxByDate[date] = {
-          code: data.daily.weathercode[i],
+          code: wxSkyCode(data.daily.weathercode[i],
+            data.daily.cloud_cover_mean && data.daily.cloud_cover_mean[i],
+            data.daily.precipitation_probability_max && data.daily.precipitation_probability_max[i]),
           hi:   data.daily.temperature_2m_max[i] == null ? null : Math.round(data.daily.temperature_2m_max[i]),
           lo:   data.daily.temperature_2m_min[i] == null ? null : Math.round(data.daily.temperature_2m_min[i]),
           avg:  false
@@ -14587,13 +14608,15 @@ async function fetchTripWeather(days, tripYear) {
         const startDate = refYear + '-' + mm + '-01';
         const endDate   = refYear + '-' + mm + '-' + daysInMonth;
         const url = 'https://archive-api.open-meteo.com/v1/archive?latitude=' + lat + '&longitude=' + lon +
-          '&daily=weathercode,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
+          '&daily=weathercode,temperature_2m_max,temperature_2m_min,cloud_cover_mean&temperature_unit=fahrenheit&timezone=auto&start_date=' + startDate + '&end_date=' + endDate;
         const res  = await fetch(url);
         const data = await res.json();
         if (!data.daily) continue;
 
         // Average the whole month
-        const codes = data.daily.weathercode.filter(c => c !== null);
+        const codes = data.daily.weathercode
+          .map((c, i) => c === null ? null : wxSkyCode(c, data.daily.cloud_cover_mean && data.daily.cloud_cover_mean[i]))
+          .filter(c => c !== null);
         const maxes = data.daily.temperature_2m_max.filter(v => v !== null);
         const mins  = data.daily.temperature_2m_min.filter(v => v !== null);
         if (!maxes.length) continue;

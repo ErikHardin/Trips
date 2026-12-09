@@ -2760,10 +2760,11 @@ async function wDayWeather(env, day, dateISO, placeOverride) {
   const c = place && !wIsNonPlace(place) ? await wCityCoords(place, env) : null;
   if (!c) return null;
   const w = await wFetchJson('https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon +
-    '&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
+    '&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,cloud_cover_mean,sunrise,sunset' +
     '&hourly=weathercode&temperature_unit=fahrenheit&timezone=auto&start_date=' + dateISO + '&end_date=' + wAddDays(dateISO, 3));
   const d = w && w.daily;
   if (!d || !d.weathercode || !d.weathercode.length) return null;
+  wFixDailySky(d);
   const rain = d.precipitation_probability_max && d.precipitation_probability_max[0];
   return {
     text: wWeatherText(d.weathercode[0]), hi: Math.round(d.temperature_2m_max[0]), lo: Math.round(d.temperature_2m_min[0]),
@@ -2825,10 +2826,11 @@ async function wPlacesForecast(env, places) {
     const c = await wCityCoords(city, env).catch(() => null);
     if (!c) return;
     const w = await wFetchJson('https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon +
-      '&daily=weathercode,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&start_date=' +
+      '&daily=weathercode,temperature_2m_max,temperature_2m_min,cloud_cover_mean,precipitation_probability_max&temperature_unit=fahrenheit&timezone=auto&start_date=' +
       r.from + '&end_date=' + r.to).catch(() => null);
     const d = w && w.daily;
     if (!d || !d.time) return;
+    wFixDailySky(d);
     d.time.forEach((iso, i) => {
       const hi = d.temperature_2m_max[i], lo = d.temperature_2m_min[i];
       if (hi == null || lo == null) return;
@@ -2986,9 +2988,32 @@ function wWeatherSummary(hourly, offsetSec, dateISO) {
 
 // WMO weather codes (Open-Meteo), condensed — same groups as the app's icons
 
+// Open-Meteo's daily code is the day's worst hour, so a brief patch of mist
+// turns a sunny day into "fog" (Hawaii showed fog all week). For fog days,
+// pick the sky from the day's average cloud cover and rain chance instead,
+// keeping fog only when the day really is socked in. Same as the app's.
+function wSkyCode(code, cloud, rain) {
+  if ((code !== 45 && code !== 48) || cloud == null) return code;
+  if (rain != null && rain >= 50) return 51;
+  if (cloud >= 90) return code;
+  if (cloud < 25) return 0;
+  if (cloud < 50) return 1;
+  if (cloud < 75) return 2;
+  return 3;
+}
+
+// Rewrites an Open-Meteo daily block's codes in place with wSkyCode
+function wFixDailySky(d) {
+  if (!d || !d.weathercode) return;
+  d.weathercode = d.weathercode.map((c, i) => c == null ? c : wSkyCode(c,
+    d.cloud_cover_mean && d.cloud_cover_mean[i],
+    d.precipitation_probability_max && d.precipitation_probability_max[i]));
+}
+
 function wWeatherText(code) {
   if (code === 0) return '☀️ Clear';
-  if (code <= 2) return '🌤️ Partly cloudy';
+  if (code === 1) return '🌤️ Mostly sunny';
+  if (code === 2) return '⛅ Partly cloudy';
   if (code === 3) return '☁️ Cloudy';
   if (code <= 48) return '🌫️ Fog';
   if (code <= 57) return '🌦️ Drizzle';
