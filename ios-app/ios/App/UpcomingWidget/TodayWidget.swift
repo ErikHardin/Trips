@@ -45,9 +45,11 @@ struct TodayActivity: Decodable, Hashable {
     var drive: DriveInfo? = nil
     var driving: Bool? = nil     // a drive in the itinerary, whether or not its time is known
 
-    // "Darling Wines tasting 💲": the name with its booking status after it
+    // "Darling Wines tasting 💲": the name with its booking status after it,
+    // joined by a no-break space so a wrapped name never leaves the status
+    // alone on a line of its own
     var name: String {
-        [text ?? "", booking ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+        [text ?? "", booking ?? ""].filter { !$0.isEmpty }.joined(separator: "\u{00A0}")
     }
 
     // Start time on the given day, or nil when the activity has no time
@@ -471,30 +473,34 @@ struct TodayWidgetView: View {
         let tomorrowCap = min(tomorrowActs.count, remaining.isEmpty ? 3 : 4)
         let tomorrowRank = remaining.count + 1
         let doneRank = tomorrowRank + tomorrowFlights.count + tomorrowCap
-        return VStack(alignment: .leading, spacing: 6) {
+        // A light day (4 rows or fewer, flights included) has room to spare:
+        // the timeline's text steps up a size and names wrap rather than
+        // being cut short. FitRows still drops what doesn't fit.
+        let roomy = todayTrips.count + all.count + tomorrowFlights.count + tomorrowCap <= 4
+        return VStack(alignment: .leading, spacing: roomy ? 8 : 6) {
             if let trip = entry.trip {
                 Text((trip.emoji ?? "✈️") + "  " + (trip.name ?? "Trip"))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: roomy ? 19 : 17, weight: .bold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
-            if let weather = entry.weather { WeatherTable(weather: weather, now: entry.date) }
-            SectionLabel(text: header, extra: 0, color: Palette.terracotta)
+            if let weather = entry.weather { WeatherTable(weather: weather, now: entry.date, roomy: roomy) }
+            SectionLabel(text: header, extra: 0, color: Palette.terracotta, size: roomy ? 11 : 9)
                 .padding(.top, 2)
             ForEach(Array(todayTrips.enumerated()), id: \.offset) { _, j in JourneyRow(journey: j) }
             FitRows(totals: [.today: remaining.count, .tomorrow: tomorrowFlights.count + tomorrowActs.count]) {
                 ForEach(Array(all.enumerated()), id: \.offset) { i, a in
                     if let ahead = remaining.firstIndex(of: a) {
                         TimelineRow(activity: a, style: a == entry.nextUp ? .next : .ahead,
-                                    first: i == 0, last: i == all.count - 1, now: entry.date,
+                                    first: i == 0, last: i == all.count - 1, now: entry.date, roomy: roomy,
                                     wineURL: entry.wineLink(day: entry.dayId, for: a))
                             .tapOpens(entry.link(day: entry.dayId, for: a))
                             .fit(rank: 1 + ahead, group: .today)
                     } else {
                         TimelineRow(activity: a, style: .done,
-                                    first: i == 0, last: i == all.count - 1, now: entry.date,
+                                    first: i == 0, last: i == all.count - 1, now: entry.date, roomy: roomy,
                                     wineURL: entry.wineLink(day: entry.dayId, for: a))
                             .tapOpens(entry.link(day: entry.dayId, for: a))
                             .fit(rank: doneRank + (done.count - 1 - (done.firstIndex(of: a) ?? 0)))
@@ -502,7 +508,7 @@ struct TodayWidgetView: View {
                 }
                 moreRows(.today, upTo: remaining.count)
                 if remaining.isEmpty {
-                    NothingElseRow()
+                    NothingElseRow(roomy: roomy)
                         .padding(.top, all.isEmpty ? 0 : 6)
                         .fit(rank: 0)
                 }
@@ -512,7 +518,7 @@ struct TodayWidgetView: View {
                     Rectangle().fill(Palette.ink.opacity(0.1)).frame(height: 1)
                         .padding(.vertical, 6)
                         .fit(rank: tomorrowRank)
-                    SectionLabel(text: tomorrowHeader, extra: 0)
+                    SectionLabel(text: tomorrowHeader, extra: 0, size: roomy ? 11 : 9)
                         .padding(.bottom, 2)
                         .fit(rank: tomorrowRank)
                     ForEach(Array(tomorrowFlights.enumerated()), id: \.offset) { i, flight in
@@ -523,7 +529,7 @@ struct TodayWidgetView: View {
                     }
                     ForEach(Array(tomorrowActs.prefix(tomorrowCap).enumerated()), id: \.offset) { i, a in
                         TimelineRow(activity: a, style: remaining.isEmpty ? .ahead : .later,
-                                    first: i == 0, last: i == tomorrowCap - 1,
+                                    first: i == 0, last: i == tomorrowCap - 1, roomy: roomy,
                                     wineURL: entry.wineLink(day: entry.tomorrow?.dayId, for: a))
                             .tapOpens(entry.link(day: entry.tomorrow?.dayId, for: a))
                             .fit(rank: tomorrowRank + tomorrowFlights.count + i, group: .tomorrow)
@@ -676,9 +682,10 @@ private struct WeatherText: View {
 private struct WeatherTable: View {
     let weather: DayWeather
     let now: Date
+    var roomy = false   // a light day: two days ahead instead of three, in larger type
 
     var body: some View {
-        let days = Array((weather.forecast ?? []).prefix(3))
+        let days = Array((weather.forecast ?? []).prefix(roomy ? 2 : 3))
         // A day in a different city from the one before it is labeled with
         // the city; the row of labels only appears when the trip moves on
         let cities = [weather.city] + days.map { $0.city }
@@ -695,7 +702,7 @@ private struct WeatherTable: View {
                 }
             }
             outlook
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: roomy ? 12.5 : 11, weight: .semibold))
                 .foregroundStyle(Palette.muted)
                 .padding(.horizontal, 8)
         }
@@ -737,7 +744,7 @@ private struct WeatherTable: View {
                         + Text(" · " + label).font(.system(size: 9, weight: .bold)).foregroundColor(Palette.muted)
                 } else {
                     Text(label)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: roomy ? 10 : 9, weight: .bold))
                         .foregroundColor(today ? Palette.terracotta : Palette.muted)
                 }
             }
@@ -746,10 +753,10 @@ private struct WeatherTable: View {
             .padding(.horizontal, 2)
             HStack(spacing: 3) {
                 Text(icon)
-                    .font(.system(size: today ? 15 : 13))
+                    .font(.system(size: (today ? 15 : 13) + (roomy ? 2 : 0)))
                 (Text(hi.map { "\($0)° " } ?? "").foregroundColor(Palette.ink)
                     + Text(lo.map { "\($0)°" } ?? "").foregroundColor(Palette.muted))
-                    .font(.system(size: today ? 12.5 : 11.5, weight: .bold))
+                    .font(.system(size: (today ? 12.5 : 11.5) + (roomy ? 2 : 0), weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
             }
@@ -1173,6 +1180,18 @@ private struct PlanName: View {
     }
 }
 
+// The timeline's columns, at the usual size or a light day's larger one
+private struct TimelineMetrics {
+    let roomy: Bool
+    var timeWidth: CGFloat { roomy ? 64 : 54 }
+    var dot: CGFloat { roomy ? 11 : 9 }
+    // The joining line's x: the time column, the gap (8), then the dot's
+    // middle, less half the line's width
+    var lineX: CGFloat { timeWidth + 8 + (dot + 1) / 2 - 0.5 }
+    // Where a row's emoji starts: time, gap, dot, gap
+    var indent: CGFloat { timeWidth + 8 + dot + 1 }
+}
+
 // One plan on the large widget's timeline:
 //   11am  ●  🚗 Drive to Sayulita
 //         │  in 40 min · 🚗 38 min · leave by 10:15am
@@ -1187,58 +1206,60 @@ private struct TimelineRow: View {
     var first = false
     var last = false
     var now = Date()
+    var roomy = false         // a light day: larger type, and every name may wrap
     var wineURL: URL? = nil   // the emoji's own tap target, on 🍷 rows
 
     private var gray: Bool { style == .done || style == .later }
+    private var metrics: TimelineMetrics { TimelineMetrics(roomy: roomy) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(activity.time ?? "")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: roomy ? (gray ? 13 : 14) : 11, weight: .bold))
                 .foregroundStyle(gray ? Palette.muted : Palette.terracotta)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(width: 54, alignment: .trailing)
+                .frame(width: metrics.timeWidth, alignment: .trailing)
             // The dot; the line joining it to the rows above and below is drawn
             // behind the row, so it runs the row's full height
             VStack(spacing: 0) {
-                Rectangle().fill(first ? Color.clear : Palette.ink.opacity(0.15)).frame(width: 1, height: 3)
+                Rectangle().fill(first ? Color.clear : Palette.ink.opacity(0.15)).frame(width: 1, height: roomy ? 5 : 3)
                 Circle()
                     .strokeBorder(style == .next ? Palette.terracotta : Palette.muted, lineWidth: 1.5)
                     .background(Circle().fill(style == .next ? Palette.terracotta : Palette.background))
-                    .frame(width: 9, height: 9)
+                    .frame(width: metrics.dot, height: metrics.dot)
             }
-            .frame(width: 10)
+            .frame(width: metrics.dot + 1)
             VStack(alignment: .leading, spacing: 1) {
                 // The emoji apart, so a wrapped name lines up under itself
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(String((activity.emoji ?? "📌").prefix(1)))
                         .fixedSize()
                         .tapOpens(wineURL)
-                    PlanName(activity: activity, lines: style == .next ? 2 : 1)
-                        .fixedSize(horizontal: false, vertical: style == .next)
+                    PlanName(activity: activity, lines: roomy || style == .next ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: roomy || style == .next)
                 }
-                .font(.system(size: gray ? 11.5 : 12, weight: gray ? .medium : .bold))
+                .font(.system(size: roomy ? (gray ? 14 : 16) : (gray ? 11.5 : 12), weight: gray ? .medium : .bold))
                 .foregroundStyle(gray ? Palette.muted : Palette.ink)
                 if !gray, let line = subline {
                     line
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: roomy ? 12.5 : 10, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
             }
-            .padding(.bottom, last ? 0 : 4)
+            .padding(.bottom, last ? 0 : (roomy ? 6 : 4))
             Spacer(minLength: 0)
         }
         .background(alignment: .topLeading) {
-            // x: the time column (54) and the gap (8), to the dot's middle
+            // x: the time column and the gap (8), to the dot's middle
             if !last {
                 Rectangle()
                     .fill(Palette.ink.opacity(0.15))
                     .frame(width: 1)
-                    .padding(.top, first ? 7 : 0)
-                    .offset(x: 66.5)
+                    .padding(.top, first ? (roomy ? 10 : 7) : 0)
+                    .offset(x: metrics.lineX)
             }
         }
     }
@@ -1262,10 +1283,12 @@ private struct TimelineRow: View {
 
 // Large: "✓ Nothing else planned today", in the activity rows' columns
 private struct NothingElseRow: View {
+    var roomy = false
+
     var body: some View {
-        // Lined up with the timeline's emoji: time (54), gap, dot (10), gap
+        // Lined up with the timeline's emoji: time, gap, dot, gap
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Color.clear.frame(width: 72, height: 1)
+            Color.clear.frame(width: TimelineMetrics(roomy: roomy).indent, height: 1)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("✓").font(.system(size: 14, weight: .bold))
                 Text("Nothing else planned today").font(.system(size: 13, weight: .medium))

@@ -175,10 +175,11 @@ struct SectionLabel: View {
     let text: String
     let extra: Int
     var color: Color = Palette.muted
+    var size: CGFloat = 9
 
     var body: some View {
         Text(extra > 0 ? "\(text)  ·  +\(extra)" : text)
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: size, weight: .bold))
             .foregroundStyle(color)
             .padding(.bottom, 1)
     }
