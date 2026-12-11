@@ -4988,11 +4988,12 @@ function _flightCopies(trip, line) {
   const res = { out: [], ret: [], days: {}, who: [], when: '' };
   const addWho = w => { if (w && !res.who.includes(w)) res.who.push(w); };
   [['flightOut', 'out'], ['flightReturn', 'ret']].forEach(([field, k]) => {
+    const dates = _legDates(trip, field);
     String(trip[field] || '').split('\n').filter(Boolean).forEach((l, i) => {
       if (l !== line) return;
       res[k].push(i);
       addWho((trip[field + 'Names'] || [])[i]);
-      res.when = res.when || trip[field + 'Date'] || '';
+      res.when = res.when || dates[i] || '';
     });
   });
   _tripDayEntries(trip).forEach(([dId, day]) => {
@@ -5046,11 +5047,14 @@ async function _cancelFlight(line, sheet) {
     if (!idxs.length) return;
     const keep = (arr, len) => Array.from({ length: len }, (_, i) => (arr || [])[i] ?? null).filter((_, i) => !idxs.includes(i));
     const lines = String(trip[field] || '').split('\n').filter(Boolean);
+    const dates = _legDates(trip, field);
     const left = lines.filter((_, i) => !idxs.includes(i));
     updates[base + field] = left.length ? left.join('\n') : null;
     updates[base + field + 'Names'] = left.length ? keep(trip[field + 'Names'], lines.length).map(x => x || '') : null;
     updates[base + field + 'DayOffsets'] = left.length ? keep(trip[field + 'DayOffsets'], lines.length) : null;
+    updates[base + field + 'Dates'] = left.length ? keep(dates, lines.length).map(x => x || '') : null;
     if (!left.length) updates[base + field + 'Date'] = null;
+    else updates[base + field + 'Date'] = keep(dates, lines.length).find(Boolean) || trip[field + 'Date'] || null;
   });
   Object.entries(fc.days).forEach(([dId, idxs]) => {
     const day = trip.days[dId];
@@ -5225,6 +5229,28 @@ function _flightTravelOrder(lines, names) {
   const whos = [...new Set(items.map(x => x.who))];
   return whos.flatMap(w => _bkAirportOrder(items.filter(x => x.who === w))).map(x => x.i);
 }
+// Each Outbound / Return flight's own date label ("Dec 12"), in list order:
+// from flightOutDates / flightReturnDates when it lines up with the list, else
+// the list's one date (trips saved before flights had their own dates). A
+// red-eye home can leave the night before its connection.
+function _legDates(trip, field) {
+  const n = String(trip[field] || '').split('\n').filter(Boolean).length;
+  const d = trip[field + 'Dates'];
+  const ok = Array.isArray(d) && d.length === n;
+  return Array.from({ length: n }, (_, i) => (ok && d[i]) || trip[field + 'Date'] || '');
+}
+// A list's date for its banner: "Dec 13", or "Dec 12 – 13" / "Nov 30 – Dec 1"
+// when its flights leave on different days
+function _legDateLabel(dates) {
+  const key = l => { const [m, d] = String(l).trim().split(/\s+/); const mi = MONTHS_SHORT.indexOf((m || '').slice(0, 3)); return mi < 0 ? null : mi * 31 + (+d || 0); };
+  let u = [...new Set((dates || []).filter(Boolean))];
+  if (u.length < 2 || u.some(l => key(l) == null)) return u[0] || '';
+  const ks = u.map(key), wrap = Math.max(...ks) - Math.min(...ks) > 300;   // Dec → Jan
+  const k = l => key(l) + (wrap && key(l) < 6 * 31 ? 12 * 31 : 0);
+  u = u.sort((a, b) => k(a) - k(b));
+  const [m1] = u[0].split(/\s+/), [m2, d2] = u[u.length - 1].split(/\s+/);
+  return u[0] + ' – ' + (m1 === m2 ? d2 : u[u.length - 1]);
+}
 // Same, for lists of { formatted, travelerName } (edit screen, day flights)
 function _sortFlightObjs(list) {
   if (!list || list.length < 2) return list || [];
@@ -5285,14 +5311,15 @@ function _bookingsSectionHTML(trip, tripId) {
     if (ex) { if (who && !ex.who.includes(who)) ex.who.push(who); return; }
     flights.push(Object.assign({ line, who: who ? [who] : [], when, group, iso: iso || '', offset: offset ?? null }, _bkParseFlight(line)));
   };
+  const outDates = _legDates(trip, 'flightOut'), retDates = _legDates(trip, 'flightReturn');
   String(trip.flightOut || '').split('\n').filter(Boolean).forEach((l, i) =>
-    addFlight(l, (trip.flightOutNames || [])[i], trip.flightOutDate, 'out', labelISO(trip.flightOutDate, range.start), (trip.flightOutDayOffsets || [])[i]));
+    addFlight(l, (trip.flightOutNames || [])[i], outDates[i], 'out', labelISO(outDates[i], range.start), (trip.flightOutDayOffsets || [])[i]));
   _tripDayEntries(trip).forEach(([, day, iso]) => {
     const infos = Array.isArray(day.flightInfo) ? day.flightInfo : (day.flightInfo ? [day.flightInfo] : []);
     infos.forEach(fi => fi && addFlight(fi.formatted, fi.travelerName, fi.date, 'trip', iso, fi.dayOffset));
   });
   String(trip.flightReturn || '').split('\n').filter(Boolean).forEach((l, i) =>
-    addFlight(l, (trip.flightReturnNames || [])[i], trip.flightReturnDate, 'ret', labelISO(trip.flightReturnDate, range.end), (trip.flightReturnDayOffsets || [])[i]));
+    addFlight(l, (trip.flightReturnNames || [])[i], retDates[i], 'ret', labelISO(retDates[i], range.end), (trip.flightReturnDayOffsets || [])[i]));
 
   const groupsOrder = [['out', 'Outbound', 'getting there'], ['trip', 'During the trip', 'between cities'], ['ret', 'Return', 'getting home']];
   const chains = [];
@@ -6148,8 +6175,8 @@ function renderTripItinerary(trip) {
       <div class="flight-banner">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Outbound Flights · ${trip.flightOutDate||''}</div>
-          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets)}
+          <div class="flight-label">Outbound Flights · ${_legDateLabel(_legDates(trip, 'flightOut'))}</div>
+          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'))}
         </div>
       </div>`;
   }
@@ -6387,8 +6414,8 @@ function renderTripItinerary(trip) {
       <div class="flight-banner" style="margin:16px 16px 10px;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Return Flights · ${trip.flightReturnDate||''}</div>
-          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets)}
+          <div class="flight-label">Return Flights · ${_legDateLabel(_legDates(trip, 'flightReturn'))}</div>
+          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'))}
         </div>
       </div>`;
   }
@@ -6612,8 +6639,8 @@ async function renderTripOverview(trip) {
       <div class="flight-banner" style="margin:16px 16px 0;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Outbound · ${trip.flightOutDate||''}</div>
-          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets)}
+          <div class="flight-label">Outbound · ${_legDateLabel(_legDates(trip, 'flightOut'))}</div>
+          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'))}
         </div>
       </div>`;
   }
@@ -6637,8 +6664,8 @@ async function renderTripOverview(trip) {
       <div class="flight-banner" style="margin:10px 16px 0;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Return · ${trip.flightReturnDate||''}</div>
-          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets)}
+          <div class="flight-label">Return · ${_legDateLabel(_legDates(trip, 'flightReturn'))}</div>
+          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'))}
         </div>
       </div>`;
   }
@@ -9279,10 +9306,11 @@ window.openEditTrip = function(tripId, origin = 'screen-admin') {
   document.getElementById('editTripIncludeInWorldMap').checked = trip.includeInWorldMap !== false;
   document.getElementById('editTripWorldMapSection').style.display = userRole === 'admin' ? '' : 'none';
   // Parse existing trip-level flight strings into chip arrays
+  const _outDates = _legDates(trip, 'flightOut'), _retDates = _legDates(trip, 'flightReturn');
   _editFlightsOut = (trip.flightOut || '').split('\n').filter(Boolean)
-    .map((f, i) => ({ formatted: f, date: trip.flightOutDate || '', isoDate: trip.startDateISO || '', travelerName: (trip.flightOutNames || [])[i] || '', dayOffset: (trip.flightOutDayOffsets || [])[i] ?? null }));
+    .map((f, i) => ({ formatted: f, date: _outDates[i] || '', isoDate: trip.startDateISO || '', travelerName: (trip.flightOutNames || [])[i] || '', dayOffset: (trip.flightOutDayOffsets || [])[i] ?? null }));
   _editFlightsRet = (trip.flightReturn || '').split('\n').filter(Boolean)
-    .map((f, i) => ({ formatted: f, date: trip.flightReturnDate || '', isoDate: '', travelerName: (trip.flightReturnNames || [])[i] || '', dayOffset: (trip.flightReturnDayOffsets || [])[i] ?? null }));
+    .map((f, i) => ({ formatted: f, date: _retDates[i] || '', isoDate: '', travelerName: (trip.flightReturnNames || [])[i] || '', dayOffset: (trip.flightReturnDayOffsets || [])[i] ?? null }));
   // Shown (and saved) in travel order, whatever order they were added in
   _editFlightsOut = _sortFlightObjs(_editFlightsOut);
   _editFlightsRet = _sortFlightObjs(_editFlightsRet);
@@ -9435,10 +9463,12 @@ window.saveEditedTrip = async function() {
     flightOut:        _editFlightsOut.map(f => f.formatted).join('\n'),
     flightOutNames:   _editFlightsOut.map(f => f.travelerName || ''),
     flightOutDayOffsets: _editFlightsOut.map(f => f.dayOffset ?? null),
+    flightOutDates: _editFlightsOut.map(f => f.date || ''),
     flightReturnDate: _editFlightsRet[0]?.date || '',
     flightReturn:     _editFlightsRet.map(f => f.formatted).join('\n'),
     flightReturnNames: _editFlightsRet.map(f => f.travelerName || ''),
     flightReturnDayOffsets: _editFlightsRet.map(f => f.dayOffset ?? null),
+    flightReturnDates: _editFlightsRet.map(f => f.date || ''),
   };
   // Start/end pickers, as when creating a trip: they set the "Nov 5 – Nov 8"
   // label, the year and startDateISO (which orders the trip list, drives the
@@ -11425,7 +11455,7 @@ function _dayOffsetBadge(f, offset) {
   return _isOvernightFlight(f) ? '<span class="flight-next-day">+1</span>' : '';
 }
 
-function _buildFlightRows(flightStr, names, offsets) {
+function _buildFlightRows(flightStr, names, offsets, dates) {
   let flights = (flightStr || '').split('\n').filter(Boolean);
   if (!flights.length) return '';
   // Travel order by airport, whatever order the flights were added in
@@ -11433,7 +11463,10 @@ function _buildFlightRows(flightStr, names, offsets) {
   flights = order.map(i => flights[i]);
   names = names ? order.map(i => names[i]) : names;
   offsets = offsets ? order.map(i => offsets[i]) : offsets;
-  const fRow = (f, i) => `<div class="flight-row"><span class="flight-code">${f.split(' ')[0]}</span> ${f.slice(f.indexOf(' ')+1)}${_dayOffsetBadge(f, (offsets||[])[i])}</div>`;
+  dates = dates ? order.map(i => dates[i]) : dates;
+  // Each flight's date in front of it when they don't all leave the same day
+  const dated = new Set((dates || []).filter(Boolean)).size > 1;
+  const fRow = (f, i) => `<div class="flight-row">${dated && dates[i] ? `<span class="flight-date">${escHtml(dates[i])}</span> · ` : ''}<span class="flight-code">${f.split(' ')[0]}</span> ${f.slice(f.indexOf(' ')+1)}${_dayOffsetBadge(f, (offsets||[])[i])}</div>`;
   const hasNames = (names || []).some(n => n);
   if (!hasNames) return flights.map((f, i) => fRow(f, i)).join('');
   const groups = [];
@@ -13511,10 +13544,18 @@ window.deleteInboxItem = async function(itemId) {
 
 // "Erik/Megan" typed by hand and "Erik & Megan" from an email are the same
 // travelers: any first name in common, or either one unnamed
+function _inboxTravelerNames(w) {
+  return String(w || '').toLowerCase().split(/[^a-z]+/).filter(x => x && x !== 'and');
+}
 function _inboxSameTravelers(a, b) {
-  const names = w => String(w || '').toLowerCase().split(/[^a-z]+/).filter(x => x && x !== 'and');
-  const x = names(a), y = names(b);
+  const x = _inboxTravelerNames(a), y = _inboxTravelerNames(b);
   return !x.length || !y.length || x.some(n => y.includes(n));
+}
+// The label already on the trip for exactly these travelers ("Erik/Megan" for
+// an emailed "Erik & Megan"), so their flights group together; else the email's
+function _inboxTripLabel(labels, traveler) {
+  const key = w => _inboxTravelerNames(w).sort().join(' ');
+  return (traveler && labels.find(l => l && key(l) === key(traveler))) || traveler;
 }
 
 // Which list each emailed flight goes in when no type was picked: 'out',
@@ -13615,18 +13656,20 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
 
   // ── Flights: before or on the first day go out, on or after the last day go
   // home, anything between goes on its day — the same three lists Edit Trip shows
-  const legList = (lines, names, offs, date) => {
-    const l = String(lines || '').split('\n').filter(Boolean);
+  const legList = field => {
+    const l = String(trip[field] || '').split('\n').filter(Boolean);
+    const names = trip[field + 'Names'], offs = trip[field + 'DayOffsets'];
     return {
       lines: l,
       names: l.map((_, i) => (names && names[i]) || ''),
       offs:  l.map((_, i) => (offs && offs[i] != null) ? offs[i] : null),
-      date:  date || '',
+      dates: _legDates(trip, field),
+      date:  trip[field + 'Date'] || '',
       touched: false,
     };
   };
-  const out = legList(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, trip.flightOutDate);
-  const ret = legList(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, trip.flightReturnDate);
+  const out = legList('flightOut');
+  const ret = legList('flightReturn');
   const dayFlights = {};
   const dayTouched = new Set();
   const dayInfos = (dayId, day) => dayFlights[dayId] || (dayFlights[dayId] =
@@ -13640,7 +13683,10 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
     if (!f.flightNumber || !/^\d{4}-\d{2}-\d{2}$/.test(f.dateISO || '')) { problems.push('a flight with no number or date'); return; }
     const formatted = _formatInboxFlight(f);
     const num = formatted.split(' ')[0];
-    const traveler = _inboxTravelerLabel(f);
+    const traveler = _inboxTripLabel([
+      ...(trip.flightOutNames || []), ...(trip.flightReturnNames || []),
+      ..._tripDayEntries(trip).flatMap(([, d]) => (Array.isArray(d.flightInfo) ? d.flightInfo : [d.flightInfo]).map(fi => fi && fi.travelerName))
+    ], _inboxTravelerLabel(f));
     const offset = f.arrDayOffset > 0 ? Number(f.arrDayOffset) : null;
     const humanDate = _inboxShortDate(f.dateISO);
     // A flight days away from the trip is almost always the wrong trip picked
@@ -13685,7 +13731,7 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
     if (found && here(found)) {
       if (changed) {
         if (found.leg) {
-          found.leg.lines[found.i] = formatted; found.leg.offs[found.i] = offset; found.leg.touched = true;
+          found.leg.lines[found.i] = formatted; found.leg.offs[found.i] = offset; found.leg.dates[found.i] = humanDate; found.leg.touched = true;
         } else {
           const infos = dayInfos(found.dayId, found.day);
           infos[found.i] = Object.assign({}, infos[found.i], { formatted, dayOffset: offset });
@@ -13709,7 +13755,7 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
           (timesOf(formatted) ? ' · ' + timesOf(formatted) : '')]);
       }
       if (leg) {
-        leg.lines.push(formatted); leg.names.push(traveler); leg.offs.push(offset);
+        leg.lines.push(formatted); leg.names.push(traveler); leg.offs.push(offset); leg.dates.push(humanDate);
         if (!leg.date) leg.date = humanDate;
         leg.touched = true;
         if (!found) log.push([(leg === out ? 'Outbound' : 'Return') + ' flight added from email', formatted + confTag(f)]);
@@ -13726,8 +13772,9 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
     if (!leg.touched) return;
     // Saved in travel order by airport, however the confirmation listed them
     const ord = _flightTravelOrder(leg.lines, leg.names);
-    leg.lines = ord.map(i => leg.lines[i]); leg.names = ord.map(i => leg.names[i]); leg.offs = ord.map(i => leg.offs[i]);
+    leg.lines = ord.map(i => leg.lines[i]); leg.names = ord.map(i => leg.names[i]); leg.offs = ord.map(i => leg.offs[i]); leg.dates = ord.map(i => leg.dates[i]);
     updates[base + '/' + field] = leg.lines.join('\n');
+    updates[base + '/' + field + 'Dates'] = leg.dates;
     updates[base + '/' + field + 'Names'] = leg.names;
     updates[base + '/' + field + 'DayOffsets'] = leg.offs;
     updates[base + '/' + field + 'Date'] = leg.date;
@@ -17173,6 +17220,10 @@ window.confirmAIChange = async function() {
         );
         logChange(change.tripId, `Updated ${change.field}`, String(change.value));
         freshTrip[change.field] = change.value;
+        // A whole list's date set here replaces its flights' own dates
+        if (change.field === 'flightOutDate' || change.field === 'flightReturnDate') {
+          await window._set(window._ref(window._db, `trips/${change.tripId}/${change.field}s`), null);
+        }
 
       } else if (change.type === 'update_flight_traveler') {
         const namesField = change.direction === 'return' ? 'flightReturnNames' : 'flightOutNames';
