@@ -3089,18 +3089,29 @@ function tripFlightLegs(trip) {
     const [mon, num] = String(label).trim().split(/\s+/);
     return dayDateISO({ dateMonth: mon, dateNum: num }, trip.year) || fallback;
   };
-  const outISO = named(trip.flightOutDate, wTripStartISO(trip));
-  const retISO = named(trip.flightReturnDate, wTripEndISO(trip));
   // Each traveler's legs in travel order (by airport, however they were
-  // entered), so idx > 0 means a later leg of a connection
-  const inOrder = (lines, names, iso) => {
+  // entered), so idx > 0 means a later leg of a connection. Each flight on its
+  // own date (flightOutDates / flightReturnDates, when they line up with the
+  // list), else the list's one date: a red-eye home can leave the night before
+  // its connection.
+  const inOrder = (field, fallbackISO) => {
+    const lines = String(trip[field] || '').split('\n').filter(Boolean);
+    const names = trip[field + 'Names'], dates = trip[field + 'Dates'];
+    const listISO = named(trip[field + 'Date'], fallbackISO);
+    const iso = i => (Array.isArray(dates) && dates.length === lines.length && named(dates[i], '')) || listISO;
     const who = i => String((names || [])[i] || '');
     [...new Set(lines.map((_, i) => who(i)))].forEach(w => {
-      wFlightAirportOrder(lines.filter((_, i) => who(i) === w)).forEach((f, i) => add(f, iso, i, w));
+      const mine = lines.map((l, i) => i).filter(i => who(i) === w);
+      const left = mine.slice();
+      wFlightAirportOrder(mine.map(i => lines[i])).forEach((f, k) => {
+        const j = left.findIndex(i => lines[i] === f);
+        const i = j >= 0 ? left.splice(j, 1)[0] : mine[k];
+        add(f, iso(i), k, w);
+      });
     });
   };
-  inOrder(String(trip.flightOut || '').split('\n').filter(Boolean), trip.flightOutNames, outISO);
-  inOrder(String(trip.flightReturn || '').split('\n').filter(Boolean), trip.flightReturnNames, retISO);
+  inOrder('flightOut', wTripStartISO(trip));
+  inOrder('flightReturn', wTripEndISO(trip));
   Object.values(trip.days || {}).forEach(d => {
     if (!d || !d.flightInfo) return;
     (Array.isArray(d.flightInfo) ? d.flightInfo : [d.flightInfo])
