@@ -1272,7 +1272,7 @@ private struct TimelineRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(activity.time ?? "")
-                .font(.system(size: roomy ? (gray ? 13 : 14) : 11, weight: .bold))
+                .font(.system(size: roomy ? 13 : 11, weight: .bold))
                 .foregroundStyle(gray ? Palette.muted : Palette.terracotta)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -1297,12 +1297,12 @@ private struct TimelineRow: View {
                     PlanName(activity: activity, lines: roomy || style == .next ? 2 : 1)
                         .fixedSize(horizontal: false, vertical: roomy || style == .next)
                 }
-                .font(.system(size: roomy ? (gray ? 14 : 16) : (gray ? 11.5 : 12), weight: gray ? .medium : .bold))
+                .font(.system(size: roomy ? 14 : (gray ? 11.5 : 12), weight: gray ? .medium : .bold))
                 .foregroundStyle(gray ? Palette.muted : Palette.ink)
                 if !gray {
                     ForEach(Array(sublines.enumerated()), id: \.offset) { _, line in
                         line
-                            .font(.system(size: roomy ? 12.5 : 10, weight: .semibold))
+                            .font(.system(size: roomy ? 11.5 : 10, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                     }
