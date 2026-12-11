@@ -4827,7 +4827,7 @@ window.openActivityEditor = function(dayId, idx) {
   };
   if (canPin) {
     renderPin();
-    mountLocationPicker(m.querySelector('.ae-loc'), dayId, idx, () => { renderPin(); setTimeout(renderPin, 400); });
+    mountLocationPicker(m.querySelector('.ae-loc'), _locActivity(dayId, idx), () => { renderPin(); setTimeout(renderPin, 400); });
   }
 
   m.querySelector('.ae-save').addEventListener('click', async () => {
@@ -5103,10 +5103,10 @@ window.openStaySheet = function(dayId) {
     ${!isShareView && d.confirmation ? row('Confirmation', `<span class="conf-pill">${escHtml(d.confirmation)}</span>`, '<button type="button" class="det-copy" data-act="copy">Copy</button>') : ''}
     ${row('Check-in', escHtml(dateTime(st.firstISO, d.checkInTime)))}
     ${row('Check-out', escHtml(dateTime(st.checkOutISO, d.checkOutTime)))}
-    ${row('Address', escHtml(d.address || ''))}
+    ${row('Address', escHtml(d.address || (d.coords && d.coords.address) || ''))}
     ${row('Phone', escHtml(d.phone || ''))}
     <div class="det-btns">
-      <button type="button" class="det-btn plain" data-act="maps">🗺️ Maps</button>
+      <button type="button" class="det-btn plain" data-act="maps">${d.coords ? '📍' : '🗺️'} Maps</button>
       ${phone ? `<a class="det-btn plain" href="tel:${escAttr(phone)}">📞 Call</a>` : ''}
       ${canEdit ? '<button type="button" class="det-btn plain" data-act="edit">✏️ Edit</button>' : ''}
     </div>
@@ -5117,7 +5117,7 @@ window.openStaySheet = function(dayId) {
     const act = b.dataset.act;
     if (act === 'cancel') _cancelStay(dayId, m);
     else if (act === 'copy') _copyText(d.confirmation);
-    else if (act === 'maps') { m.remove(); openMapsChoice(d.address || (st.name + (city ? ', ' + city : ''))); }
+    else if (act === 'maps') { m.remove(); openStayMaps(dayId); }
     else if (act === 'edit') { m.remove(); openStayEditor(dayId); }
   });
 };
@@ -7071,6 +7071,28 @@ function _locActivity(dayId, actIdx) {
   };
 }
 
+// A hotel's set location (trip.stayDetails[key].coords), shared by every night
+// at that hotel; null when none is set
+function _hotelPin(trip, day) {
+  const name = String((day && day.hotel) || '').trim();
+  const det = name && trip && trip.stayDetails && trip.stayDetails[_hotelKey(name)];
+  const c = det && det.coords;
+  return (c && typeof c.lat === 'number' && typeof c.lng === 'number') ? c : null;
+}
+
+// Set location for the hotel stay covering a night: the drive-time start/end
+function _locStay(dayId) {
+  const trip = allTrips[currentTripId];
+  const st = trip && _stayFor(trip, dayId);
+  if (!st) return null;
+  const day = trip.days[st.dayIds[0]] || {};
+  return {
+    day, isHotel: true, text: st.name, query: st.name,
+    path: `trips/${currentTripId}/stayDetails/${st.key}/coords`,
+    coords: _hotelPin(trip, day),
+  };
+}
+
 // { name, address } at a coordinate, via the Worker (Apple Maps); null when unknown
 async function reverseGeocodePlace(lat, lng) {
   try {
@@ -7103,14 +7125,16 @@ async function _cityForHotel(hotel, day) {
 
 // Where the day is anchored: { coord, hotel } — the day's hotel when it geocodes
 // near the city (same check as the drive route's endpoints), else the city/region
-async function _locAnchor(day) {
+async function _locAnchor(day, skipHotel) {
+  const pin = !skipHotel && typeof currentTripId !== 'undefined' && _hotelPin(allTrips[currentTripId], day);
+  if (pin) return { coord: [pin.lat, pin.lng], hotel: extractHotel(day) };
   let area = null;
   for (const q of [day.city, day.region]) {
     const clean = (q || '').replace(/[\u{1F000}-\u{1FFFF}]|[\u{2600}-\u{27BF}]/gu, '').trim();
     if (!clean) continue;
     try { area = await getCityCoords(clean); if (area) break; } catch(e) {}
   }
-  const hotel = extractHotel(day);
+  const hotel = skipHotel ? null : extractHotel(day);
   const city = extractCity(day);
   if (hotel && area) {
     try {
@@ -7121,14 +7145,14 @@ async function _locAnchor(day) {
   return { coord: area, hotel: null };
 }
 
-// Mounts the Set location controls into `host`; onDone runs after a pin is saved
-function mountLocationPicker(host, dayId, actIdx, onDone) {
-  const info = _locActivity(dayId, actIdx);
+// Mounts the Set location controls into `host` for `info` (from _locActivity
+// or _locStay); onDone runs after a pin is saved
+function mountLocationPicker(host, info, onDone) {
   if (!info) return;
   const btnCss = 'padding:10px 14px;background:var(--terracotta);color:white;border:none;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;flex-shrink:0;';
   host.innerHTML = `
     <div style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.4;">
-      Set the exact spot used for drive times: search by name, or paste a Google Maps / Apple Maps share link (Share → Copy link) or coordinates.
+      ${info.isHotel ? 'Set where this hotel is — drives on these days start and end here' : 'Set the exact spot used for drive times'}: search by name, or paste a Google Maps / Apple Maps share link (Share → Copy link) or coordinates.
     </div>
     <form class="loc-form" style="display:flex;gap:8px;">
       <input class="loc-input" type="text" enterkeyhint="search" autocomplete="off"
@@ -7143,10 +7167,10 @@ function mountLocationPicker(host, dayId, actIdx, onDone) {
   const input = host.querySelector('.loc-input');
   const status = host.querySelector('.loc-status');
   const results = host.querySelector('.loc-results');
-  input.value = extractPlaceFromActivity(info.text) || info.text;
+  input.value = info.query || extractPlaceFromActivity(info.text) || info.text;
   const say = msg => { status.textContent = msg || ''; status.style.display = msg ? 'block' : 'none'; };
   let biasP = null;
-  const anchor = () => (biasP = biasP || _locAnchor(info.day));
+  const anchor = () => (biasP = biasP || _locAnchor(info.day, info.isHotel));
   const bias = async () => (await anchor()).coord;
 
   // place: { name, address } when known; otherwise looked up from the coordinates
@@ -7244,8 +7268,22 @@ const _canSetLocation = (dayId, actIdx) => !!(dayId && actIdx != null && typeof 
 
 window.openMapsChoice = function(query, dayId, actKey, actIdx) {
   const info = (dayId && actIdx != null && typeof currentTripId !== 'undefined' && currentTripId) ? _locActivity(dayId, actIdx) : null;
+  _openMapsSheet(query, info, _canSetLocation(dayId, actIdx) && info);
+};
+
+// Maps for a hotel stay, with Set location for the hotel (drive times start there)
+window.openStayMaps = function(dayId) {
+  const trip = allTrips[currentTripId];
+  const st = trip && _stayFor(trip, dayId);
+  if (!st) return;
+  const city = (trip.days[st.dayIds[0]] || {}).city || '';
+  const info = _locStay(dayId);
+  const canPin = !!(info && !isShareView && canManageTrip(currentTripId) && can('setLocations'));
+  _openMapsSheet(st.details.address || (st.name + (city ? ', ' + city : '')), info, canPin);
+};
+
+function _openMapsSheet(query, info, canPin) {
   const pin = info && info.coords;
-  const canPin = _canSetLocation(dayId, actIdx) && info;
   // A set location opens the exact spot; otherwise the apps search the activity text
   const ll = pin ? pin.lat + ',' + pin.lng : '';
   const googleUrl = pin ? 'https://www.google.com/maps/search/?api=1&query=' + ll : 'https://maps.google.com/?q=' + encodeURIComponent(query);
@@ -7270,7 +7308,7 @@ window.openMapsChoice = function(query, dayId, actKey, actIdx) {
         <a href="${wazeUrl}" target="_blank" rel="noopener" style="${linkCss}">🔵 <span>Waze</span></a>
       </div>
       ${canPin ? `<div class="loc-host" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);"></div>` : ''}`);
-  if (canPin) mountLocationPicker(modal.querySelector('.loc-host'), dayId, actIdx, () => modal.remove());
+  if (canPin) mountLocationPicker(modal.querySelector('.loc-host'), info, () => modal.remove());
 
   if (pin) {
     const nameEl = modal.querySelector('.loc-current-name');
@@ -7290,7 +7328,7 @@ window.openMapsChoice = function(query, dayId, actKey, actIdx) {
       });
     }
   }
-};
+}
 
 // ════════════════════════════════════════
 //  WISHLIST TAB
@@ -15331,13 +15369,17 @@ const DRIVE_DAY_LS = 'driveDays';
 const DRIVE_DAY_TTL = 30 * 864e5;        // re-check roads/places monthly
 const DRIVE_DAY_TTL_MISSING = 864e5;     // a "location not found" may be a passing outage
 
-function driveDaySig(dayId, day, allDays) {
+function driveDaySig(dayId, day, allDays, trip) {
   const acts = day.activities ? (Array.isArray(day.activities) ? day.activities : Object.values(day.activities)) : [];
   const drive = acts.filter(a => a && a.drive);
   if (!day.flightInfo && !drive.length) return null;
   const idx = allDays.findIndex(([id]) => id === dayId);
   const prev = idx > 0 ? allDays[idx - 1][1] : null;
-  const place = d => d ? [d.city || '', d.region || '', d.hotel || ''] : null;
+  const place = d => {
+    if (!d) return null;
+    const pin = _hotelPin(trip, d);
+    return [d.city || '', d.region || '', d.hotel || '', pin ? [pin.lat, pin.lng] : null];
+  };
   const str = JSON.stringify([DRIVE_DAY_V, GEO_V, place(prev), place(day),
     day.flightInfo ? (day.flightInfo.formatted || '') : null,
     drive.map(a => [a.text || '', a.time || '', a.coords ? [a.coords.lat, a.coords.lng] : null])]);
@@ -15380,6 +15422,7 @@ async function fetchTripDriveTimes(days, allDays, tripIdForPush) {
   // Shared promise cache — deduplicates concurrent geocoding requests across days
   const coordCache = {};
   const inFlight = {};
+  const tripForPins = (tripIdForPush && allTrips[tripIdForPush]) || null;
 
   function resolveCoord(query, biasCoords) {
     if (!query) return Promise.resolve(null);
@@ -15395,7 +15438,9 @@ async function fetchTripDriveTimes(days, allDays, tripIdForPush) {
 
   // Resolve a route endpoint using hotel name for accuracy.
   // Falls back to city coords if hotel fails or geocodes > 1° (~100km) away.
-  async function resolveEndpoint(hotelName, cityName) {
+  // A hotel's set location (Logistics → hotel → Maps) wins over both.
+  async function resolveEndpoint(hotelName, cityName, pin) {
+    if (pin) return { name: hotelName || cityName, coord: [pin.lat, pin.lng] };
     const cityCoord = await resolveCoord(cityName);
     if (!hotelName) return { name: cityName, coord: cityCoord };
     const hotelCoord = await resolveCoord(hotelName + (cityName ? ', ' + cityName : ''));
@@ -15415,7 +15460,7 @@ async function fetchTripDriveTimes(days, allDays, tripIdForPush) {
   // Process each day concurrently — a saved result paints at once; otherwise
   // chips appear as each day's geocoding finishes
   await Promise.all(days.map(async ([dayId, day], i) => {
-    const sig = driveDaySig(dayId, day, allDays || days);
+    const sig = driveDaySig(dayId, day, allDays || days, tripForPins);
     if (!sig) return; // no flight and no drive activities: nothing to show
     const local = driveDayLocalGet(tripIdForPush, dayId, sig);
     if (local) { applyDriveDay(dayId, local); return; }
@@ -15448,7 +15493,7 @@ async function fetchTripDriveTimes(days, allDays, tripIdForPush) {
         if (isFirstDayOfTrip) return;
         const iata = (day.flightInfo.formatted || '').split(' ')[1];
         if (iata && /^[A-Z]{3}$/.test(iata)) {
-          const prevEndpoint = await resolveEndpoint(prevHotel, prevCity);
+          const prevEndpoint = await resolveEndpoint(prevHotel, prevCity, _hotelPin(tripForPins, prevDay));
           const to = await resolveCoord(iata + ' airport');
           if (prevEndpoint.coord && to && Math.abs(prevEndpoint.coord[0]-to[0]) + Math.abs(prevEndpoint.coord[1]-to[1]) > 0.02) {
             const {duration: dur, legs} = await getRouteDuration([prevEndpoint.coord, to]);
@@ -15477,8 +15522,8 @@ async function fetchTripDriveTimes(days, allDays, tripIdForPush) {
       // On the trip's first day there's no known prior location — don't fabricate one
       // from the current day's own city, just let the route start at the first activity.
       const [prevEndpoint, curEndpoint] = await Promise.all([
-        isFirstDayOfTrip ? Promise.resolve({ name: null, coord: null }) : resolveEndpoint(prevHotel, prevCity),
-        resolveEndpoint(curHotel, curCity),
+        isFirstDayOfTrip ? Promise.resolve({ name: null, coord: null }) : resolveEndpoint(prevHotel, prevCity, _hotelPin(tripForPins, prevDay)),
+        resolveEndpoint(curHotel, curCity, _hotelPin(tripForPins, day)),
       ]);
 
       // Collect activity waypoints separately so start/end use hotel coords directly
