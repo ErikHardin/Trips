@@ -13022,7 +13022,8 @@ function _inboxDetailLines(it) {
   const p = it.parsed || {};
   const lines = [];
   (p.flights || []).forEach(f => lines.push('✈️ ' + _inboxShortDate(f.dateISO) + ' · ' + _formatInboxFlight(f) +
-    (Array.isArray(f.travelers) && f.travelers.length ? ' · ' + f.travelers.join(', ') : '')));
+    (Array.isArray(f.travelers) && f.travelers.length ? ' · ' + f.travelers.join(', ') : '') +
+    (f.leg ? ' · ' + (INBOX_FLIGHT_LEGS.find(x => x[0] === f.leg) || ['', ''])[1] : '')));
   (p.hotels || []).forEach(h => lines.push('🏨 ' + [h.name, h.city].filter(Boolean).join(', ') + ' · ' +
     _inboxShortDate(h.checkInISO) + ' – ' + _inboxShortDate(h.checkOutISO)));
   (p.cars || []).forEach(c => lines.push('🚗 ' + (c.company || 'Rental car') + ' · ' +
@@ -13117,13 +13118,16 @@ function renderBookingInbox() {
 // Edits live in a working copy (_inboxEdits) updated on every keystroke, so a
 // live re-render from another item arriving never loses what's been typed.
 let _inboxEdits = {};
+// Where a flight goes on the trip. Auto: by date, with connecting legs kept
+// together (see _inboxAutoLegs)
+const INBOX_FLIGHT_LEGS = [['', 'Auto'], ['out', 'Outbound'], ['trip', 'In-trip'], ['ret', 'Return']];
 const INBOX_EDIT_FIELDS = {
   flights: [
     ['flightNumber', 'Flight #', 'text', 'UA100'], ['dateISO', 'Date', 'date'],
     ['from', 'From', 'text', 'DEN'], ['to', 'To', 'text', 'LIS'],
     ['depTime', 'Departs', 'text', '8:05am'], ['arrTime', 'Arrives', 'text', '10:40pm'],
     ['travelers', 'Travelers', 'text', 'Erik Hardin, Megan Hardin'], ['arrDayOffset', 'Lands (+days)', 'number', '0'],
-    ['confirmation', 'Confirmation', 'text'],
+    ['confirmation', 'Confirmation', 'text'], ['leg', 'Type', 'select', INBOX_FLIGHT_LEGS],
   ],
   hotels: [
     ['name', 'Hotel', 'text'], ['city', 'City', 'text'],
@@ -13156,8 +13160,12 @@ function _inboxEditorHtml(id, it) {
       html += '<div class="inbox-edit-row">' +
         '<button class="inbox-link-btn inbox-edit-remove" onclick="removeInboxEditRow(\'' + id + '\',\'' + list + '\',' + i + ')" title="Remove">✕</button>' +
         '<div class="inbox-edit-grid">' +
-        INBOX_EDIT_FIELDS[list].map(([key, label, type, ph]) =>
-          '<label class="inbox-edit-field' + (key === 'travelers' ? ' wide' : '') + '"><span>' + label + '</span>' +
+        INBOX_EDIT_FIELDS[list].map(([key, label, type, ph]) => type === 'select'
+          ? '<label class="inbox-edit-field"><span>' + label + '</span>' +
+            '<select class="form-input" onchange="inboxEditField(\'' + id + '\',\'' + list + '\',' + i + ',\'' + key + '\',this.value)">' +
+              ph.map(([v, l]) => '<option value="' + v + '"' + ((row[key] || '') === v ? ' selected' : '') + '>' + l + '</option>').join('') +
+            '</select></label>'
+          : '<label class="inbox-edit-field' + (key === 'travelers' ? ' wide' : '') + '"><span>' + label + '</span>' +
             '<input class="form-input" type="' + type + '" value="' + escHtml(String(row[key] == null ? '' : row[key])) + '"' +
             (ph ? ' placeholder="' + escHtml(ph) + '"' : '') +
             ' oninput="inboxEditField(\'' + id + '\',\'' + list + '\',' + i + ',\'' + key + '\',this.value)"></label>'
@@ -13262,6 +13270,7 @@ window.saveInboxEdit = async function(id, btn) {
       to: String(f.to || '').toUpperCase(),
       travelers: String(f.travelers || '').split(',').map(s => s.trim()).filter(Boolean),
       arrDayOffset: parseInt(f.arrDayOffset, 10) > 0 ? parseInt(f.arrDayOffset, 10) : 0,
+      leg: ['out', 'trip', 'ret'].includes(f.leg) ? f.leg : null,
     // A segment added by hand goes at the end of the form; keep the itinerary in order
     })).sort((a, b) => (a.dateISO || '').localeCompare(b.dateISO || '') ||
       (parseActivityStartMinutes(a.depTime) ?? 0) - (parseActivityStartMinutes(b.depTime) ?? 0)),
@@ -13500,6 +13509,59 @@ window.deleteInboxItem = async function(itemId) {
   catch(e) { showToast('Remove failed — check connection'); console.error(e); }
 };
 
+// "Erik/Megan" typed by hand and "Erik & Megan" from an email are the same
+// travelers: any first name in common, or either one unnamed
+function _inboxSameTravelers(a, b) {
+  const names = w => String(w || '').toLowerCase().split(/[^a-z]+/).filter(x => x && x !== 'and');
+  const x = names(a), y = names(b);
+  return !x.length || !y.length || x.some(n => y.includes(n));
+}
+
+// Which list each emailed flight goes in when no type was picked: 'out',
+// 'trip' or 'ret'. By date (on or before the first day: out; on or after the
+// last: home; between: on its day), except that connecting legs travel
+// together. A journey (each leg leaving from where the last landed, within a
+// day, same travelers) that touches the first or last day is the trip there or
+// home, and one that connects into a flight already in Outbound or Return
+// joins it, so a red-eye home the night before the last day isn't left on a
+// trip day apart from its connection.
+function _inboxAutoLegs(flights, trip, range) {
+  const res = new Map();
+  const dayMin = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / 60000);
+  const legs = flights.filter(f => f && /^\d{4}-\d{2}-\d{2}$/.test(f.dateISO || '')).map(f => {
+    const o = _bkParseFlight(_formatInboxFlight(f));
+    const dep = dayMin(f.dateISO) + (o.depMin ?? 0);
+    let arr = dayMin(f.dateISO) + (f.arrDayOffset > 0 ? Number(f.arrDayOffset) : 0) * 1440 + (o.arrMin ?? o.depMin ?? 0);
+    if (arr < dep) arr += 1440;
+    return { f, from: o.from, to: o.to, dep, arr, who: _inboxTravelerLabel(f) };
+  }).sort((a, b) => a.dep - b.dep);
+  const journeys = [];
+  legs.forEach(l => {
+    const j = journeys.find(j => { const p = j[j.length - 1]; return p.who === l.who && p.to && p.to === l.from && l.dep >= p.arr && l.dep - p.arr <= 1440; });
+    if (j) j.push(l); else journeys.push([l]);
+  });
+  // Flights already on the trip's Outbound / Return lists, with their date
+  const existing = (field, fallback) => {
+    const label = String(trip[field + 'Date'] || '').trim().split(/\s+/);
+    const iso = (label[0] && label[1] && dayISO({ dateMonth: label[0], dateNum: label[1] }, trip.year)) || fallback || '';
+    return String(trip[field] || '').split('\n').filter(Boolean)
+      .map((l, i) => Object.assign({ who: (trip[field + 'Names'] || [])[i] || '', iso }, _bkParseFlight(l)));
+  };
+  const outs = existing('flightOut', range.start), rets = existing('flightReturn', range.end);
+  const near = (a, b) => a && b && Math.abs(dayMin(a) - dayMin(b)) <= 1440;
+  const sameWho = _inboxSameTravelers;
+  journeys.forEach(j => {
+    const first = j[0], last = j[j.length - 1];
+    let kind = 'trip';
+    if (!range.start || j.some(l => l.f.dateISO <= range.start)) kind = 'out';
+    else if (j.some(l => l.f.dateISO >= range.end)) kind = 'ret';
+    else if (rets.some(r => r.from && r.from === last.to && sameWho(r.who, last.who) && near(r.iso, last.f.dateISO))) kind = 'ret';
+    else if (outs.some(o => o.to && o.to === first.from && sameWho(o.who, first.who) && near(o.iso, first.f.dateISO))) kind = 'out';
+    j.forEach(l => res.set(l.f, kind));
+  });
+  return res;
+}
+
 // Works out every write an assignment makes, as one multi-path update, so a
 // booking lands on the trip completely or not at all. Returns null when the
 // admin cancels a prompt; throws when nothing in the booking fits the trip.
@@ -13573,6 +13635,7 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
   const flightNum = line => String(line || '').split(' ')[0].toUpperCase();
   const timesOf = line => { const x = String(line || '').split(' · ')[1]; return x ? x.trim() : ''; };
   const dayDiff = (a, b) => Math.abs(Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5;
+  const autoLegs = _inboxAutoLegs(p.flights || [], trip, range);
   (p.flights || []).forEach(f => {
     if (!f.flightNumber || !/^\d{4}-\d{2}-\d{2}$/.test(f.dateISO || '')) { problems.push('a flight with no number or date'); return; }
     const formatted = _formatInboxFlight(f);
@@ -13585,7 +13648,8 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
       problems.push(num + ' on ' + humanDate + ' (outside this trip’s dates)');
       return;
     }
-    const leg = (!range.start || f.dateISO <= range.start) ? out : (f.dateISO >= range.end ? ret : null);
+    const kind = f.leg || autoLegs.get(f);
+    const leg = kind === 'out' ? out : kind === 'ret' ? ret : null;
     let dest = null;
     if (!leg) {
       const match = _findTripDay(trip, f.dateISO);
@@ -13600,13 +13664,13 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
     const nf = _bkParseFlight(formatted);
     const cands = [];
     if (leg) leg.lines.forEach((l, i) => {
-      if (flightNum(l) === num && (leg.names[i] || '') === traveler) cands.push({ leg, i, line: l });
+      if (flightNum(l) === num && _inboxSameTravelers(leg.names[i], traveler)) cands.push({ leg, i, line: l });
     });
     tripDays.forEach(([dayId, day]) => {
       const iso = dayISO(day, trip.year);
       if (!iso || dayDiff(iso, f.dateISO) > 2) return;
       dayInfos(dayId, day).forEach((fi, i) => {
-        if (flightNum(fi.formatted) === num && (fi.travelerName || '') === traveler) cands.push({ dayId, day, iso, i, line: fi.formatted || '' });
+        if (flightNum(fi.formatted) === num && _inboxSameTravelers(fi.travelerName, traveler)) cands.push({ dayId, day, iso, i, line: fi.formatted || '' });
       });
     });
     const sameRoute = c => { const o = _bkParseFlight(c.line); return o.from === nf.from && o.to === nf.to; };
@@ -13640,7 +13704,9 @@ async function _planInboxAssignment(itemId, it, tripId, trip) {
         const bare = formatted.split(' · ')[0] + (traveler ? ' (' + traveler + ')' : '');
         const sub = subItems.flightsBooked.find(s => s && String(s.label || '').replace(confRe, '') === oldDate + ' — ' + bare);
         if (sub) { sub.label = sub.label.replace(oldDate + ' — ', humanDate + ' — '); subTouched.flightsBooked = true; }
-        log.push(['Flight moved from email', num + (traveler ? ' (' + traveler + ')' : '') + ' · ' + oldDate + ' → ' + humanDate + (timesOf(formatted) ? ' · ' + timesOf(formatted) : '')]);
+        log.push(['Flight moved from email', num + (traveler ? ' (' + traveler + ')' : '') + ' · ' +
+          (oldDate !== humanDate ? oldDate + ' → ' + humanDate : '→ ' + (leg === out ? 'Outbound' : leg === ret ? 'Return' : humanDate)) +
+          (timesOf(formatted) ? ' · ' + timesOf(formatted) : '')]);
       }
       if (leg) {
         leg.lines.push(formatted); leg.names.push(traveler); leg.offs.push(offset);
