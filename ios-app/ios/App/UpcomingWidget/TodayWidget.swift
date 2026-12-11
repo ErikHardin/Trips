@@ -232,6 +232,7 @@ struct TodayEntry: TimelineEntry {
     var next: NextTripInfo? = nil
     var dayId: String? = nil
     let failed: Bool
+    var stale = false   // today's last good plan, shown when a refresh failed
 
     // What's still ahead at this entry's time. A timed activity drops off a
     // while after it starts; an untimed one ("Check in") once a timed activity
@@ -256,7 +257,7 @@ struct TodayEntry: TimelineEntry {
     func at(_ date: Date) -> TodayEntry {
         TodayEntry(date: date, trip: trip, city: city, activities: activities,
                    weather: weather, hotel: hotel, flights: flights, journeys: journeys, tomorrow: tomorrow, next: next,
-                   dayId: dayId, failed: failed)
+                   dayId: dayId, failed: failed, stale: stale)
     }
 
     // What a tap opens: hardintrips://open?trip=…&day=…, the trip at that day
@@ -344,12 +345,14 @@ struct TodayProvider: TimelineProvider {
             // midnight for the new day. iOS treats this as a request, not a promise.
             // (also the day before a trip, when flight status and gates change)
             let soon = (entry.trip?.daysUntil ?? 99) <= 1
-            let minutes = entry.failed ? 15 : (entry.activities != nil || soon ? 30 : 60)
+            let minutes = entry.failed || entry.stale ? 15 : (entry.activities != nil || soon ? 30 : 60)
             let midnight = Calendar.current.startOfDay(for: now).addingTimeInterval(86400 + 60)
             let next = min(now.addingTimeInterval(TimeInterval(minutes * 60)), midnight)
             completion(Timeline(entries: entries, policy: .after(next)))
         }
     }
+
+    private static let cacheKey = "todayPayload", cacheDateKey = "todayPayloadDate"
 
     private func fetch(completion: @escaping (TodayEntry) -> Void) {
         // The phone's date, not the Worker's (UTC is already tomorrow on a US evening)
@@ -357,38 +360,74 @@ struct TodayProvider: TimelineProvider {
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
+        let today = formatter.string(from: Date())
         var components = URLComponents(string: todayEndpoint)!
-        components.queryItems = [URLQueryItem(name: "date", value: formatter.string(from: Date()))]
+        components.queryItems = [URLQueryItem(name: "date", value: today)]
 
         var request = URLRequest(url: components.url!)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 15
-        URLSession.shared.dataTask(with: request) { data, _, _ in
-            guard let data = data,
-                  let payload = try? JSONDecoder().decode(TodayPayload.self, from: data),
-                  payload.error == nil else {
-                completion(TodayEntry(date: Date(), trip: nil, city: nil, activities: nil, failed: true))
+        load(request, retries: 1) { fresh in
+            let defaults = UserDefaults.standard
+            if let fresh = fresh {
+                defaults.set(fresh.data, forKey: Self.cacheKey)
+                defaults.set(today, forKey: Self.cacheDateKey)
+                completion(Self.entry(from: fresh.payload, stale: false))
                 return
             }
-            let day = payload.today
-            let tomorrow = payload.tomorrow.flatMap { t -> TomorrowPreview? in
-                let acts = t.activities ?? [], flights = t.flights ?? []
-                return acts.isEmpty && flights.isEmpty ? nil
-                    : TomorrowPreview(city: t.label, activities: acts, dayId: t.dayId, flights: flights, journeys: t.journeys)
+            // A refresh often fails while the phone's network is waking up. Rather
+            // than blank the widget until iOS next lets it refresh (often well past
+            // the 15 minutes it asks for), keep today's last good plan on screen
+            if defaults.string(forKey: Self.cacheDateKey) == today,
+               let data = defaults.data(forKey: Self.cacheKey),
+               let payload = Self.decode(data) {
+                completion(Self.entry(from: payload, stale: true))
+                return
             }
-            completion(TodayEntry(date: Date(),
-                                  trip: payload.trip,
-                                  city: day?.label,
-                                  activities: day.map { $0.activities ?? [] },
-                                  weather: day?.weather,
-                                  hotel: day?.hotel,
-                                  flights: day?.flights ?? [],
-                                  journeys: day?.journeys,
-                                  tomorrow: tomorrow,
-                                  next: payload.next,
-                                  dayId: day?.dayId,
-                                  failed: false))
+            completion(TodayEntry(date: Date(), trip: nil, city: nil, activities: nil, failed: true))
+        }
+    }
+
+    // The Worker's answer, tried again once a few seconds after a failure
+    private func load(_ request: URLRequest, retries: Int, completion: @escaping ((data: Data, payload: TodayPayload)?) -> Void) {
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            if let data = data, let payload = Self.decode(data) {
+                completion((data: data, payload: payload))
+            } else if retries > 0 {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                    load(request, retries: retries - 1, completion: completion)
+                }
+            } else {
+                completion(nil)
+            }
         }.resume()
+    }
+
+    private static func decode(_ data: Data) -> TodayPayload? {
+        guard let payload = try? JSONDecoder().decode(TodayPayload.self, from: data), payload.error == nil else { return nil }
+        return payload
+    }
+
+    private static func entry(from payload: TodayPayload, stale: Bool) -> TodayEntry {
+        let day = payload.today
+        let tomorrow = payload.tomorrow.flatMap { t -> TomorrowPreview? in
+            let acts = t.activities ?? [], flights = t.flights ?? []
+            return acts.isEmpty && flights.isEmpty ? nil
+                : TomorrowPreview(city: t.label, activities: acts, dayId: t.dayId, flights: flights, journeys: t.journeys)
+        }
+        return TodayEntry(date: Date(),
+                          trip: payload.trip,
+                          city: day?.label,
+                          activities: day.map { $0.activities ?? [] },
+                          weather: day?.weather,
+                          hotel: day?.hotel,
+                          flights: day?.flights ?? [],
+                          journeys: day?.journeys,
+                          tomorrow: tomorrow,
+                          next: payload.next,
+                          dayId: day?.dayId,
+                          failed: false,
+                          stale: stale)
     }
 }
 
