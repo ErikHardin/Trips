@@ -498,7 +498,7 @@ async function widgetDrives(env, tripId, row, activities, raws) {
         drive.live = st.src === 'apple';
         if (tz) {
           const leaveAt = zonedToUtc(row.iso, startMin, tz) - st.sec * 1000 - PUSH_LEAVE_BUFFER_MIN * 60000;
-          if (leaveAt > now - 15 * 60000) drive.leaveBy = fmtLocalTime(leaveAt, tz);
+          if (leaveAt > now - 15 * 60000) { drive.leaveBy = fmtLocalTime(leaveAt, tz); drive.leaveAt = leaveAt; }
         }
       }
     }

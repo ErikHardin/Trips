@@ -34,7 +34,21 @@ struct DriveInfo: Decodable, Hashable {
     let mins: Int?
     let leaveBy: String?
     let live: Bool?
+    var leaveAt: Double? = nil   // when to leave, ms since 1970
+
+    var leaveDate: Date? { leaveAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+
+    // "2:47pm" while it's time to think about leaving: from an hour before
+    // until 15 minutes after. Without leaveAt (an older Worker), whenever sent.
+    func relevantLeaveBy(at now: Date) -> String? {
+        guard let leave = leaveBy else { return nil }
+        guard let at = leaveDate else { return leave }
+        return now >= at.addingTimeInterval(-leaveLead) && now <= at.addingTimeInterval(leaveGrace) ? leave : nil
+    }
 }
+
+private let leaveLead: TimeInterval = 60 * 60
+private let leaveGrace: TimeInterval = 15 * 60
 
 struct TodayActivity: Decodable, Hashable {
     let time: String?
@@ -337,7 +351,10 @@ struct TodayProvider: TimelineProvider {
             let starts = (entry.activities ?? []).compactMap { $0.start(on: now) }
             // and at sunrise and sunset, when the weather's sun time switches
             let sun = (entry.weather?.sun ?? []).compactMap { $0.date }
-            let changes = (starts + starts.map { $0.addingTimeInterval(activityGrace) } + sun).filter { $0 > now }
+            // and as each "leave by" comes into view and drops off
+            let leaves = (entry.activities ?? []).compactMap { $0.drive?.leaveDate }
+                .flatMap { [$0.addingTimeInterval(-leaveLead), $0.addingTimeInterval(leaveGrace)] }
+            let changes = (starts + starts.map { $0.addingTimeInterval(activityGrace) } + sun + leaves).filter { $0 > now }
             let entries = [entry] + Set(changes).sorted().map { entry.at($0) }
 
             // Refetch every 30 minutes on a trip day (drive times and flights
@@ -639,7 +656,7 @@ private struct ActivityRow: View {
                 if large, let drive = activity.drive, let line = driveLine(drive) {
                     Text(line)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(drive.leaveBy != nil ? Palette.terracotta : Palette.muted)
+                        .foregroundStyle(drive.relevantLeaveBy(at: now) != nil ? Palette.terracotta : Palette.muted)
                         .lineLimit(1)
                 }
             }
@@ -684,7 +701,7 @@ private struct ActivityRow: View {
     // "🚗 55 min · leave by 6:25pm" (live traffic) or "🚗 55 min drive"
     private func driveLine(_ drive: DriveInfo) -> String? {
         guard let mins = drive.mins else { return nil }
-        if let leave = drive.leaveBy { return "🚗 \(mins) min · leave by \(leave)" }
+        if let leave = drive.relevantLeaveBy(at: now) { return "🚗 \(mins) min · leave by \(leave)" }
         return "🚗 \(mins) min drive"
     }
 
@@ -1233,7 +1250,8 @@ private struct TimelineMetrics {
 
 // One plan on the large widget's timeline:
 //   11am  ●  🚗 Drive to Sayulita
-//         │  in 40 min · 🚗 38 min · leave by 10:15am
+//         │  in 40 min
+//         │  🚗 38 min · leave by 10:15am
 //    1pm  ○  🌮 Lunch at Don Pedro's
 // The next plan's name can wrap; the rest are one line, cut short. Done plans
 // and tomorrow's (while today is still going) are gray.
@@ -1281,11 +1299,13 @@ private struct TimelineRow: View {
                 }
                 .font(.system(size: roomy ? (gray ? 14 : 16) : (gray ? 11.5 : 12), weight: gray ? .medium : .bold))
                 .foregroundStyle(gray ? Palette.muted : Palette.ink)
-                if !gray, let line = subline {
-                    line
-                        .font(.system(size: roomy ? 12.5 : 10, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                if !gray {
+                    ForEach(Array(sublines.enumerated()), id: \.offset) { _, line in
+                        line
+                            .font(.system(size: roomy ? 12.5 : 10, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
             }
             .padding(.bottom, last ? 0 : (roomy ? 6 : 4))
@@ -1303,20 +1323,26 @@ private struct TimelineRow: View {
         }
     }
 
-    // "in 40 min · 🚗 38 min · leave by 10:15am" for the next plan, the drive
-    // time for a later drive; orange when it's the next plan or traffic is live
-    private var subline: Text? {
-        let drive = activity.drive.flatMap { d -> String? in
-            guard let mins = d.mins else { return nil }
-            if let leave = d.leaveBy { return "🚗 \(mins) min · leave by \(leave)" }
-            return "🚗 \(mins) min drive"
+    // The next plan: "in 40 min · 🚗 38 min drive", or, once it's time to
+    // think about leaving, two lines, since the ticking countdown and the
+    // leave-by time don't both fit on one:
+    //   in 40 min
+    //   🚗 38 min · leave by 10:15am
+    // A later drive: its drive time. Orange when it's next or time to leave.
+    private var sublines: [Text] {
+        let leave = activity.drive?.relevantLeaveBy(at: now)
+        let drive: String? = activity.drive?.mins.map { mins in
+            leave.map { "🚗 \(mins) min · leave by \($0)" } ?? "🚗 \(mins) min drive"
         }
         if style == .next, let start = activity.start(on: now) {
-            return (Text("in ") + Text(start, style: .relative) + Text(drive.map { " · " + $0 } ?? ""))
-                .foregroundColor(Palette.terracotta)
+            let countdown = Text("in ") + Text(start, style: .relative)
+            if leave != nil, let drive = drive {
+                return [countdown.foregroundColor(Palette.terracotta), Text(drive).foregroundColor(Palette.terracotta)]
+            }
+            return [(countdown + Text(drive.map { " · " + $0 } ?? "")).foregroundColor(Palette.terracotta)]
         }
-        guard let drive = drive else { return nil }
-        return Text(drive).foregroundColor(activity.drive?.leaveBy != nil ? Palette.terracotta : Palette.muted)
+        guard let drive = drive else { return [] }
+        return [Text(drive).foregroundColor(leave != nil ? Palette.terracotta : Palette.muted)]
     }
 }
 
