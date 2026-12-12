@@ -146,8 +146,30 @@ struct TodayJourney: Decodable, Hashable {
     // A one-flight journey also carries the usual flight row
     let line: String?
     let detail: String?
+    // Its place in the day's timeline: local departure "HH:mm", and -1 when it
+    // left the day before. nil from an older Worker: then it goes first.
+    var depSort: String? = nil
+    var depDay: Int? = nil
 
     var isConnection: Bool { (legs?.count ?? 0) > 1 }
+
+    // Minutes into the day it leaves, for ordering among the day's plans;
+    // nil puts it before them all
+    var departs: Int? {
+        if (depDay ?? 0) < 0 { return nil }
+        guard let parts = depSort?.split(separator: ":"), parts.count == 2,
+              let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        return h * 60 + m
+    }
+}
+
+// One row of today's large timeline: a plan, or a flight (a journey) placed
+// by when it leaves among them
+private enum DayItem: Hashable {
+    case act(Int)
+    case trip(Int)
+
+    var isTrip: Bool { if case .trip = self { return true } else { return false } }
 }
 
 // The trip ahead, for the large widget between trips (worker: widgetNextTrip)
@@ -533,6 +555,16 @@ struct TodayWidgetView: View {
         // the timeline's text steps up a size and names wrap rather than
         // being cut short. FitRows still drops what doesn't fit.
         let roomy = todayTrips.count + all.count + tomorrowFlights.count + tomorrowCap <= 4
+        let items = Self.dayItems(all, todayTrips)
+        // The timeline's line starts and ends at the day's ends and either side of a flight
+        let lineStarts = Set(items.indices.compactMap { n -> Int? in
+            if case .act(let i) = items[n], n == 0 || items[n - 1].isTrip { return i }
+            return nil
+        })
+        let lineEnds = Set(items.indices.compactMap { n -> Int? in
+            if case .act(let i) = items[n], n == items.count - 1 || items[n + 1].isTrip { return i }
+            return nil
+        })
         return VStack(alignment: .leading, spacing: roomy ? 8 : 6) {
             if let trip = entry.trip {
                 Text((trip.emoji ?? "✈️") + "  " + (trip.name ?? "Trip"))
@@ -545,25 +577,37 @@ struct TodayWidgetView: View {
             if let weather = entry.weather { WeatherTable(weather: weather, now: entry.date, roomy: roomy) }
             SectionLabel(text: header, extra: 0, color: Palette.terracotta, size: roomy ? 11 : 9)
                 .padding(.top, 2)
-            ForEach(Array(todayTrips.enumerated()), id: \.offset) { _, j in JourneyRow(journey: j) }
             FitRows(totals: [.today: remaining.count, .tomorrow: tomorrowFlights.count + tomorrowActs.count]) {
-                ForEach(Array(all.enumerated()), id: \.offset) { i, a in
-                    if let ahead = remaining.firstIndex(of: a) {
-                        TimelineRow(activity: a, style: a == entry.nextUp ? .next : .ahead,
-                                    first: i == 0, last: i == all.count - 1, now: entry.date, roomy: roomy,
-                                    wineURL: entry.wineLink(day: entry.dayId, for: a))
-                            .tapOpens(entry.link(day: entry.dayId, for: a))
-                            .fit(rank: 1 + ahead, group: .today)
-                    } else {
-                        TimelineRow(activity: a, style: .done,
-                                    first: i == 0, last: i == all.count - 1, now: entry.date, roomy: roomy,
-                                    wineURL: entry.wineLink(day: entry.dayId, for: a))
-                            .tapOpens(entry.link(day: entry.dayId, for: a))
-                            .fit(rank: doneRank + (done.count - 1 - (done.firstIndex(of: a) ?? 0)))
+                // Plans and flights in time order: a red-eye tonight after
+                // dinner, a morning flight first. Flights always show (rank 0);
+                // a flight between plans breaks the timeline's line there.
+                ForEach(items, id: \.self) { item in
+                    switch item {
+                    case .trip(let k):
+                        JourneyRow(journey: todayTrips[k])
+                            .padding(.vertical, 3)
+                            .fit(rank: 0)
+                    case .act(let i):
+                        let a = all[i]
+                        let first = lineStarts.contains(i), last = lineEnds.contains(i)
+                        if let ahead = remaining.firstIndex(of: a) {
+                            TimelineRow(activity: a, style: a == entry.nextUp ? .next : .ahead,
+                                        first: first, last: last, now: entry.date, roomy: roomy,
+                                        wineURL: entry.wineLink(day: entry.dayId, for: a))
+                                .tapOpens(entry.link(day: entry.dayId, for: a))
+                                .fit(rank: 1 + ahead, group: .today)
+                        } else {
+                            TimelineRow(activity: a, style: .done,
+                                        first: first, last: last, now: entry.date, roomy: roomy,
+                                        wineURL: entry.wineLink(day: entry.dayId, for: a))
+                                .tapOpens(entry.link(day: entry.dayId, for: a))
+                                .fit(rank: doneRank + (done.count - 1 - (done.firstIndex(of: a) ?? 0)))
+                        }
                     }
                 }
                 moreRows(.today, upTo: remaining.count)
-                if remaining.isEmpty {
+                // "Nothing else today" only when no flight is still to come after the plans
+                if remaining.isEmpty, !((items.last?.isTrip ?? false) && !all.isEmpty) {
                     NothingElseRow(roomy: roomy)
                         .padding(.top, all.isEmpty ? 0 : 6)
                         .fit(rank: 0)
@@ -595,6 +639,27 @@ struct TodayWidgetView: View {
             }
             .clipped()
         }
+    }
+
+    // Today's plans with each flight placed before the first timed plan that
+    // starts after it leaves (after them all when none does). A flight with
+    // no time, or one that left yesterday, goes first.
+    fileprivate static func dayItems(_ acts: [TodayActivity], _ trips: [TodayJourney]) -> [DayItem] {
+        let startMin: (TodayActivity) -> Int? = { a in
+            guard let p = a.timeSort?.split(separator: ":"), p.count == 2, let h = Int(p[0]), let m = Int(p[1]) else { return nil }
+            return h * 60 + m
+        }
+        var slot = [Int: [Int]]()   // activity index a flight goes before (acts.count: the end)
+        for (k, j) in trips.enumerated() {
+            let at = j.departs.map { d in acts.indices.first { (startMin(acts[$0]) ?? -1) > d } ?? acts.count } ?? 0
+            slot[at, default: []].append(k)
+        }
+        var out: [DayItem] = []
+        for i in 0...acts.count {
+            out += (slot[i] ?? []).map { DayItem.trip($0) }
+            if i < acts.count { out.append(.act(i)) }
+        }
+        return out
     }
 
     // What to draw for a day's flights: the Worker's journeys, or for an older

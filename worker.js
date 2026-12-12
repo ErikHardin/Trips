@@ -709,7 +709,12 @@ async function widgetJourneys(env, trip, dateISO, today) {
     const bad = j.legs.find(l => l.s.alert);
     const status = bad ? bad.num + ' ' + bad.s.status.toLowerCase() : (j.legs.every(l => l.s.ok) ? 'On time' : '');
     const plus = last.arrAbs != null ? Math.floor(last.arrAbs / 1440) - Math.floor(first.depAbs / 1440) : 0;
+    const hm = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
     const out = {
+      // Where it goes in the day's timeline: its local departure "HH:mm", and
+      // -1 for one that left the day before (still in the air, or connecting)
+      depSort: hm(first.depMin),
+      depDay: first.leg.dateISO < dateISO ? -1 : 0,
       who: j.who.join(' & '),
       route: [first.from, ...j.legs.map(l => l.to)].join(' → '),
       summary: [first.dep && last.arr ? first.dep + ' – ' + last.arr + (plus > 0 ? ' +' + plus : '') : first.dep,
