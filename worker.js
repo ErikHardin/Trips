@@ -81,7 +81,7 @@ export default {
         });
       }
       const resp = await fetch(
-        `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(flightNumber)}/${date}`,
+        `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(flightNumber)}/${date}?dateLocalRole=Departure`,
         { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } }
       );
       if (!resp.ok) {
@@ -90,7 +90,7 @@ export default {
         });
       }
       const flights = await resp.json();
-      const f = Array.isArray(flights) ? flights[0] : flights;
+      const f = aeroOnDate((Array.isArray(flights) ? flights : [flights]).filter(Boolean), date)[0];
       if (!f) {
         return new Response(JSON.stringify({ error: 'No data' }), {
           status: 404, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
@@ -302,7 +302,7 @@ async function handleWidgetData(env, request) {
     const [weather, flights, journeys] = await Promise.all([
       wDayWeather(env, todayRow.d, todayISO, todayPlace).catch(() => null),
       widgetFlights(env, chosen, todayISO).catch(() => []),
-      widgetJourneys(env, chosen, todayISO).catch(() => []),
+      widgetJourneys(env, chosen, todayISO, true).catch(() => []),
       widgetDrives(env, chosenId, todayRow, todayData.activities, raws).catch(() => {}),
     ]);
     // The look-ahead days at each day's own city, ending with the trip
@@ -543,7 +543,25 @@ function wLegOrigin(leg) {
 // on the same day, and a lookup could store the wrong one
 function wLegState(st, leg) {
   const from = wLegOrigin(leg);
-  return st && from && st.from && st.from !== from ? null : st;
+  if (st && from && st.from && st.from !== from) return null;
+  // Or another day's flight: a red-eye's lookup could store last night's,
+  // which has landed (a connection's later leg may leave the next day)
+  const d = st && wStateDepDate(st);
+  if (d && leg && leg.dateISO && d !== leg.dateISO && !(leg.idx > 0 && d === wAddDays(leg.dateISO, 1))) return null;
+  return st;
+}
+
+// The local date a saved lookup's flight leaves: saved with it, or for older
+// lookups worked out from its scheduled UTC time and local clock time
+function wStateDepDate(st) {
+  if (st.depDate) return st.depDate;
+  const local = wActStartMinutes(st.schedLocal || '');
+  if (!st.schedUtc || local == null) return '';
+  const utc = new Date(st.schedUtc);
+  let off = local - (utc.getUTCHours() * 60 + utc.getUTCMinutes());
+  if (off > 13 * 60) off -= 1440;    // UTC−11 … UTC+13
+  if (off < -11 * 60) off += 1440;
+  return new Date(st.schedUtc + off * 60000).toISOString().slice(0, 10);
 }
 
 // Today's flights for the widget: "UA100 · DEN → LIS · 8:00am", and under it
@@ -595,17 +613,23 @@ function wFlightLanded(st, now) {
 //            { num: "EI87", text: "DUB → CLE · 3:55pm – 7:15pm", alert: false,
 //              layover: "3h 35m layover in DUB" }],
 //     line, detail }   ← a one-flight journey also carries the usual flight row
-async function widgetJourneys(env, trip, dateISO) {
-  const legs = tripFlightLegs(trip).filter(l => l.dateISO === dateISO);
-  if (!legs.length) return [];
+// A journey can span two days (a red-eye home tonight, its connection in the
+// morning): it's built from the flights a day either side and shown whole on
+// the day it starts. On `today` it also stays while a later leg is still to
+// fly, so the morning connection keeps its first leg's context.
+async function widgetJourneys(env, trip, dateISO, today) {
+  const from = wAddDays(dateISO, -1), to = wAddDays(dateISO, 1);
+  const legs = tripFlightLegs(trip).filter(l => l.dateISO >= from && l.dateISO <= to);
+  if (!legs.some(l => l.dateISO === dateISO)) return [];
   const now = Date.now();
   const states = {};
-  await Promise.all([...new Set(legs.map(l => l.num))].map(async num => {
-    const key = (num + '_' + dateISO).replace(/[^A-Za-z0-9_-]/g, '');
-    states[num] = await fbGet(env, 'pushState/flights/' + key).catch(() => null);
+  const legKey = l => (l.num + '_' + l.dateISO).replace(/[^A-Za-z0-9_-]/g, '');
+  await Promise.all([...new Set(legs.map(legKey))].map(async key => {
+    states[key] = await fbGet(env, 'pushState/flights/' + key).catch(() => null);
   }));
+  const dayStart = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / 60000);
   const info = leg => {
-    const st = wLegState(states[leg.num], leg);
+    const st = wLegState(states[legKey(leg)], leg);
     const t = wFlightTimes(leg.formatted);
     const s = wFlightStatus(st);
     const looked = st && (st.depLocal || st.schedLocal);
@@ -620,14 +644,21 @@ async function widgetJourneys(env, trip, dateISO) {
       s, landed: wFlightLanded(st, now),
     };
   };
+  // Local clock times on one timeline (minutes), for ordering across days and
+  // the "+1" on a journey that lands the next day
+  const at = f => {
+    f.depAbs = dayStart(f.leg.dateISO) + (f.depMin ?? 0);
+    f.arrAbs = f.arrMin == null ? null : Math.floor(f.depAbs / 1440) * 1440 + f.arrMin + (f.arrMin < (f.depMin ?? 0) ? 1440 : 0);
+    return f;
+  };
   // Minutes between landing and the next flight leaving the same airport:
   // looked-up times when both are known, else the itinerary's local times
   // (the same airport's clock); null when unknown
   const gap = (a, b) => {
     if (a.arrUtc && b.depUtc) return Math.round((b.depUtc - a.arrUtc) / 60000);
-    if (a.arrMin == null || b.depMin == null) return null;
-    const g = b.depMin - a.arrMin;
-    return g < 0 ? g + 1440 : g;
+    if (a.arrAbs == null || b.depMin == null) return null;
+    const g = b.depAbs - a.arrAbs;
+    return g < 0 && g > -1440 && a.leg.dateISO === b.leg.dateISO ? g + 1440 : g;
   };
   const dur = m => (Math.floor(m / 60) ? Math.floor(m / 60) + 'h ' : '') + (m % 60 ? (m % 60) + 'm' : (Math.floor(m / 60) ? '' : '0m')).trim();
 
@@ -635,9 +666,9 @@ async function widgetJourneys(env, trip, dateISO) {
   [...new Set(legs.map(l => l.who))].forEach(who => {
     // This traveler's flights, each once, in travel order by airport
     const seen = new Set();
-    const mine = legs.filter(l => l.who === who && !seen.has(l.num) && seen.add(l.num)).map(info);
+    const mine = legs.filter(l => l.who === who && !seen.has(legKey(l)) && seen.add(legKey(l))).map(info).map(at);
     const left = mine.slice(), ordered = [];
-    const byTime = (a, b) => (a.depMin ?? 9999) - (b.depMin ?? 9999);
+    const byTime = (a, b) => a.depAbs - b.depAbs;
     while (left.length) {
       const last = ordered[ordered.length - 1];
       let next = last && last.to ? left.filter(f => f.from === last.to).sort(byTime)[0] : null;
@@ -666,24 +697,29 @@ async function widgetJourneys(env, trip, dateISO) {
     else merged.push(Object.assign(j, { key }));
   });
 
-  const live = merged.filter(j => !j.legs[j.legs.length - 1].landed);
+  const live = merged.filter(j => !j.legs[j.legs.length - 1].landed &&
+    (j.legs[0].leg.dateISO === dateISO || (today && j.legs.some(l => l.leg.dateISO === dateISO))));
   const allUtc = live.every(j => j.legs[0].depUtc);
-  live.sort((a, b) => (allUtc ? a.legs[0].depUtc - b.legs[0].depUtc : (a.legs[0].depMin ?? 9999) - (b.legs[0].depMin ?? 9999)));
+  live.sort((a, b) => (allUtc ? a.legs[0].depUtc - b.legs[0].depUtc : a.legs[0].depAbs - b.legs[0].depAbs));
+  const dayName = iso => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(iso + 'T00:00:00Z').getUTCDay()];
 
   return live.map(j => {
     const first = j.legs[0], last = j.legs[j.legs.length - 1];
     const stops = j.legs.length - 1;
     const bad = j.legs.find(l => l.s.alert);
     const status = bad ? bad.num + ' ' + bad.s.status.toLowerCase() : (j.legs.every(l => l.s.ok) ? 'On time' : '');
+    const plus = last.arrAbs != null ? Math.floor(last.arrAbs / 1440) - Math.floor(first.depAbs / 1440) : 0;
     const out = {
       who: j.who.join(' & '),
       route: [first.from, ...j.legs.map(l => l.to)].join(' → '),
-      summary: [first.dep && last.arr ? first.dep + ' – ' + last.arr : first.dep,
+      summary: [first.dep && last.arr ? first.dep + ' – ' + last.arr + (plus > 0 ? ' +' + plus : '') : first.dep,
                 stops ? stops + (stops === 1 ? ' stop' : ' stops') : 'nonstop', status].filter(Boolean).join(' · '),
       alert: !!bad,
       legs: j.legs.map(l => ({
         num: l.num,
-        text: [l.from + ' → ' + l.to, l.dep && l.arr ? l.dep + ' – ' + l.arr : l.dep, l.s.alert ? l.s.status : '', l.s.gate]
+        // A leg on a later day than the journey's first says which day
+        text: [l.leg.dateISO !== first.leg.dateISO ? dayName(l.leg.dateISO) : '',
+               l.from + ' → ' + l.to, l.dep && l.arr ? l.dep + ' – ' + l.arr : l.dep, l.s.alert ? l.s.status : '', l.s.gate]
           .filter(Boolean).join(' · '),
         alert: !!l.s.alert,
         layover: l.layover != null ? dur(l.layover) + ' layover in ' + l.from : null,
@@ -3128,16 +3164,24 @@ const aeroLocal = t => {
   return (h % 12 || 12) + ':' + m[2] + (h < 12 ? 'am' : 'pm');
 };
 
+// A flight number's flights leaving on that local date. AeroDataBox's date
+// matches a departure *or* an arrival, so a red-eye's lookup also returns last
+// night's flight, landing this morning; when that's all there is, the list.
+function aeroOnDate(list, dateISO) {
+  const on = list.filter(x => String(((x.departure || {}).scheduledTime || {}).local || '').slice(0, 10) === dateISO);
+  return on.length ? on : list;
+}
+
 // `from`: the trip's departure airport. One flight number can fly several
 // legs a day (UA1758: MSN → DEN, then DEN → KOA), so take the leg leaving
 // from there, and none at all rather than another leg.
 async function lookupFlight(env, num, dateISO, from) {
   if (!env.AERODATABOX_KEY) return null;
-  const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(num) + '/' + dateISO,
+  const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(num) + '/' + dateISO + '?dateLocalRole=Departure',
     { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
   if (!r.ok) return null;
   const data = await r.json().catch(() => null);
-  const list = (Array.isArray(data) ? data : [data]).filter(x => x && x.departure);
+  const list = aeroOnDate((Array.isArray(data) ? data : [data]).filter(x => x && x.departure), dateISO);
   const f = from ? list.find(x => (x.departure.airport && x.departure.airport.iata) === from) : list[0];
   if (!f) return null;
   const dep = f.departure, arr = f.arrival || {};
@@ -3146,6 +3190,7 @@ async function lookupFlight(env, num, dateISO, from) {
     from: (dep.airport && dep.airport.iata) || '', to: (arr.airport && arr.airport.iata) || '',
     schedUtc: aeroUtc((dep.scheduledTime || {}).utc), depUtc: aeroUtc(best(dep).utc),
     schedLocal: aeroLocal((dep.scheduledTime || {}).local), depLocal: aeroLocal(best(dep).local),
+    depDate: String((dep.scheduledTime || {}).local || '').slice(0, 10),   // local departure date
     gate: dep.gate || '', terminal: dep.terminal || '',
     arrLocal: aeroLocal(best(arr).local),   // with any delay, the arrival airport's time
     arrUtc: aeroUtc(best(arr).utc),
