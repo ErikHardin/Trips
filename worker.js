@@ -81,7 +81,7 @@ export default {
         });
       }
       const resp = await fetch(
-        `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(flightNumber)}/${date}`,
+        `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(flightNumber)}/${date}?dateLocalRole=Departure`,
         { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } }
       );
       if (!resp.ok) {
@@ -90,7 +90,7 @@ export default {
         });
       }
       const flights = await resp.json();
-      const f = Array.isArray(flights) ? flights[0] : flights;
+      const f = aeroOnDate((Array.isArray(flights) ? flights : [flights]).filter(Boolean), date)[0];
       if (!f) {
         return new Response(JSON.stringify({ error: 'No data' }), {
           status: 404, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
@@ -543,7 +543,25 @@ function wLegOrigin(leg) {
 // on the same day, and a lookup could store the wrong one
 function wLegState(st, leg) {
   const from = wLegOrigin(leg);
-  return st && from && st.from && st.from !== from ? null : st;
+  if (st && from && st.from && st.from !== from) return null;
+  // Or another day's flight: a red-eye's lookup could store last night's,
+  // which has landed (a connection's later leg may leave the next day)
+  const d = st && wStateDepDate(st);
+  if (d && leg && leg.dateISO && d !== leg.dateISO && !(leg.idx > 0 && d === wAddDays(leg.dateISO, 1))) return null;
+  return st;
+}
+
+// The local date a saved lookup's flight leaves: saved with it, or for older
+// lookups worked out from its scheduled UTC time and local clock time
+function wStateDepDate(st) {
+  if (st.depDate) return st.depDate;
+  const local = wActStartMinutes(st.schedLocal || '');
+  if (!st.schedUtc || local == null) return '';
+  const utc = new Date(st.schedUtc);
+  let off = local - (utc.getUTCHours() * 60 + utc.getUTCMinutes());
+  if (off > 13 * 60) off -= 1440;    // UTC−11 … UTC+13
+  if (off < -11 * 60) off += 1440;
+  return new Date(st.schedUtc + off * 60000).toISOString().slice(0, 10);
 }
 
 // Today's flights for the widget: "UA100 · DEN → LIS · 8:00am", and under it
@@ -3146,16 +3164,24 @@ const aeroLocal = t => {
   return (h % 12 || 12) + ':' + m[2] + (h < 12 ? 'am' : 'pm');
 };
 
+// A flight number's flights leaving on that local date. AeroDataBox's date
+// matches a departure *or* an arrival, so a red-eye's lookup also returns last
+// night's flight, landing this morning; when that's all there is, the list.
+function aeroOnDate(list, dateISO) {
+  const on = list.filter(x => String(((x.departure || {}).scheduledTime || {}).local || '').slice(0, 10) === dateISO);
+  return on.length ? on : list;
+}
+
 // `from`: the trip's departure airport. One flight number can fly several
 // legs a day (UA1758: MSN → DEN, then DEN → KOA), so take the leg leaving
 // from there, and none at all rather than another leg.
 async function lookupFlight(env, num, dateISO, from) {
   if (!env.AERODATABOX_KEY) return null;
-  const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(num) + '/' + dateISO,
+  const r = await fetch('https://aerodatabox.p.rapidapi.com/flights/number/' + encodeURIComponent(num) + '/' + dateISO + '?dateLocalRole=Departure',
     { headers: { 'X-RapidAPI-Key': env.AERODATABOX_KEY, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
   if (!r.ok) return null;
   const data = await r.json().catch(() => null);
-  const list = (Array.isArray(data) ? data : [data]).filter(x => x && x.departure);
+  const list = aeroOnDate((Array.isArray(data) ? data : [data]).filter(x => x && x.departure), dateISO);
   const f = from ? list.find(x => (x.departure.airport && x.departure.airport.iata) === from) : list[0];
   if (!f) return null;
   const dep = f.departure, arr = f.arrival || {};
@@ -3164,6 +3190,7 @@ async function lookupFlight(env, num, dateISO, from) {
     from: (dep.airport && dep.airport.iata) || '', to: (arr.airport && arr.airport.iata) || '',
     schedUtc: aeroUtc((dep.scheduledTime || {}).utc), depUtc: aeroUtc(best(dep).utc),
     schedLocal: aeroLocal((dep.scheduledTime || {}).local), depLocal: aeroLocal(best(dep).local),
+    depDate: String((dep.scheduledTime || {}).local || '').slice(0, 10),   // local departure date
     gate: dep.gate || '', terminal: dep.terminal || '',
     arrLocal: aeroLocal(best(arr).local),   // with any delay, the arrival airport's time
     arrUtc: aeroUtc(best(arr).utc),
