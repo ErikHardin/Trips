@@ -9057,12 +9057,19 @@ async function renderUserManagement() {
       const lastLoginStr = u.lastLogin
         ? new Date(u.lastLogin).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
         : 'Never';
+      // Trip owners' guest invites record who sent them (worker.js handleTripGuestsAdd)
+      const inviter = u.invitedBy && data[String(u.invitedBy).replace(/\./g, ',')];
+      const invitedStr = u.invitedBy
+        ? 'Invited by ' + ((inviter && inviter.name) || u.invitedBy)
+          + (u.invitedAt ? ' · ' + new Date(u.invitedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '')
+        : '';
       return `
         <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);">
           <div style="flex:1;min-width:0;">
             <div style="font-size:13px;font-weight:500;color:var(--ink);">${escHtml(u.name||emailKey)}</div>
             <div style="font-size:11px;color:var(--muted);margin-top:1px;">${escHtml(u.email||emailKey.replace(/,/g,'.'))} · ${escHtml(roleLabel(u))}</div>
             <div style="font-size:11px;color:var(--muted);margin-top:1px;">Last login: ${lastLoginStr}</div>
+            ${invitedStr ? `<div style="font-size:11px;color:var(--muted);margin-top:1px;">${escHtml(invitedStr)}</div>` : ''}
             ${tripNames ? `<div style="font-size:11px;color:var(--sage);margin-top:2px;">${escHtml(tripNames)}</div>` : ''}
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
@@ -9135,6 +9142,11 @@ window.addUser = async function() {
     }
   }
   try {
+    // Saving replaces the record, so keep who invited them when editing
+    if (_editingUserKey) {
+      const prev = (await window._get(window._ref(window._db, `access/${emailKey}`))).val() || {};
+      if (prev.invitedBy) { data.invitedBy = prev.invitedBy; if (prev.invitedAt) data.invitedAt = prev.invitedAt; }
+    }
     await window._set(window._ref(window._db, `access/${emailKey}`), data);
     try { await window._remove(window._ref(window._db, `accessRequests/${emailKey}`)); } catch(e) {}
     const wasEditing = !!_editingUserKey;
