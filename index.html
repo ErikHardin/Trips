@@ -9131,8 +9131,10 @@ window.addUser = async function() {
   if (!name || !email) { showToast('Name and email required'); return; }
   if (!email.includes('@')) { showToast('Enter a valid email address'); return; }
   const emailKey = _editingUserKey || email.replace(/\./g, ',');
-  const data = { name, email, role };
-  if (policy) data.policy = policy;
+  // Only the fields this form owns: update() leaves the rest of the record
+  // (lastLogin, invitedBy/At, lastOutstandingPopupAt) alone, and null clears
+  // a policy or trip list the form no longer sets.
+  const data = { name, email, role, policy: policy || null, trips: null };
   if (role === 'guest' || role === 'user') {
     const checks = document.querySelectorAll('#newUserTripChecks input[type=checkbox]:checked');
     if (role === 'guest' && !checks.length) { showToast('Select at least one trip for guest access'); return; }
@@ -9142,12 +9144,7 @@ window.addUser = async function() {
     }
   }
   try {
-    // Saving replaces the record, so keep who invited them when editing
-    if (_editingUserKey) {
-      const prev = (await window._get(window._ref(window._db, `access/${emailKey}`))).val() || {};
-      if (prev.invitedBy) { data.invitedBy = prev.invitedBy; if (prev.invitedAt) data.invitedAt = prev.invitedAt; }
-    }
-    await window._set(window._ref(window._db, `access/${emailKey}`), data);
+    await window._update(window._ref(window._db, `access/${emailKey}`), data);
     try { await window._remove(window._ref(window._db, `accessRequests/${emailKey}`)); } catch(e) {}
     const wasEditing = !!_editingUserKey;
     if (!wasEditing) notifyAccessApproved(emailKey);
