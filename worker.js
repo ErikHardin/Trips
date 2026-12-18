@@ -71,6 +71,11 @@ export default {
       }});
     }
 
+    // Airport time zones, for the app's flight durations
+    if (url.pathname === '/airport-tz') {
+      return new Response(JSON.stringify({ zones: await airportTimeZones(env, body.codes) }), { headers: CORS_JSON });
+    }
+
     // Flight lookup — AeroDataBox via RapidAPI
     // Requires AERODATABOX_KEY set as a Worker secret in Cloudflare dashboard
     if (url.pathname === '/flight-lookup') {
@@ -1072,6 +1077,7 @@ const WORKER_ROUTES = [
   '/widget-memories',
   '/verify-pin',
   '/flight-lookup',
+  '/airport-tz',
   '/city-flights',
   '/booking-parse',
   '/geocode',
@@ -3481,6 +3487,36 @@ async function cfAdb(env, path) {
   const p = lim.chain.then(run, run);
   lim.chain = p.catch(() => {});
   return p;
+}
+
+// IATA codes → IANA time zones ("DEN" → "America/Denver"), for flight
+// durations: flight lines keep local clock times, so the app needs both zones.
+// Kept in Firebase at airportTz/<IATA>, so each airport costs one AeroDataBox
+// call ever. '-' there (and '' in the reply) means AeroDataBox doesn't know the
+// code; a lookup that fails is left out, so the app asks again later.
+async function airportTimeZones(env, codes) {
+  codes = [...new Set((Array.isArray(codes) ? codes : []).map(c => String(c || '').toUpperCase()).filter(c => /^[A-Z]{3}$/.test(c)))].slice(0, 20);
+  const zones = {};
+  if (!codes.length) return zones;
+  const cached = env.FIREBASE_URL ? await fbGet(env, 'airportTz').catch(() => null) : null;
+  for (const c of codes) {
+    const hit = cached && cached[c];
+    if (typeof hit === 'string' && hit) { zones[c] = hit === '-' ? '' : hit; continue; }
+    if (!env.AERODATABOX_KEY) continue;
+    let tz;
+    try {
+      const a = await cfAdb(env, '/airports/iata/' + c);
+      if (!a) tz = '-';
+      else if (typeof a.timeZone === 'string' && a.timeZone) tz = a.timeZone;
+      else continue;
+    } catch (e) {
+      if (e.status === 404 || e.status === 400) tz = '-';
+      else continue;
+    }
+    zones[c] = tz === '-' ? '' : tz;
+    if (env.FIREBASE_URL) await fbWrite(env, 'PUT', 'airportTz/' + c, tz).catch(() => {});
+  }
+  return zones;
 }
 
 function cfKm(a, b) {

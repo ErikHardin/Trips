@@ -360,6 +360,7 @@ body {
 .expand-all-row { display: flex; justify-content: flex-end; margin: 8px 16px -14px; position: relative; z-index: 1; }
 .expand-all-btn { font: inherit; font-size: 11.5px; font-weight: 500; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .expand-all-btn:active { background: var(--cream); }
+.flight-banner > div:last-child { flex: 1; min-width: 0; }
 .flight-icon { font-size: 20px; margin-top: 1px; flex-shrink: 0; }
 .flight-label { font-size: 10px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 3px; }
 .flight-row { font-size: 12.5px; color: var(--ink); margin-bottom: 1px; }
@@ -369,6 +370,14 @@ body {
 .flight-traveler-group:last-child { margin-bottom: 0; }
 .flight-traveler-group-name { font-size: 9px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
 .flight-next-day { font-size: 9px; color: var(--terracotta); font-weight: 700; margin-left: 2px; vertical-align: super; line-height: 1; }
+/* Flight duration: a small pill, or plain text inside a summary line */
+.flight-dur { display: inline-block; text-transform: none; letter-spacing: normal; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--gold); background: var(--warm-white); border: 1px solid var(--gold-border); border-radius: 20px; padding: 0 7px; margin-left: 6px; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: 1px; }
+.flight-dur:empty { display: none; }
+.flight-dur.plain { display: inline; background: none; border: none; padding: 0; margin: 0; font-size: inherit; line-height: inherit; vertical-align: baseline; }
+.flight-dur.plain::before { content: ' · '; color: var(--muted); font-weight: 400; }
+.flight-dur.head { vertical-align: 0; }
+.flight-layover { font-size: 11px; color: var(--muted); font-style: italic; margin: 2px 0 3px; }
+.bk-leg .flight-dur { flex: none; }
 
 /* Flight form — entry rows and saved chips */
 .flight-entry-row { display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
@@ -5365,6 +5374,88 @@ function _bkTimeline(list, sharedDate) {
   return list;
 }
 
+// ── Flight durations ──
+// Flight lines keep each airport's local clock times, so a duration needs both
+// airports' time zones. Those come from the Worker once per airport and are kept
+// on this device; until they arrive a duration pill stays empty and is filled
+// in place when they do.
+const _AP_TZ_KEY = 'airportTz.v1';
+const _apTz = (() => { try { return JSON.parse(localStorage.getItem(_AP_TZ_KEY)) || {}; } catch (e) { return {}; } })();
+const _apTzWant = new Set(), _apTzAsked = new Set();   // asked: once per app load
+let _apTzTimer = null, _apTzBusy = false;
+function _apTzNeed(code) {
+  if (!code || code in _apTz || _apTzAsked.has(code)) return;
+  _apTzWant.add(code);
+  clearTimeout(_apTzTimer);
+  _apTzTimer = setTimeout(_apTzFetch, 30);
+}
+async function _apTzFetch() {
+  if (_apTzBusy) return;
+  const codes = [..._apTzWant];
+  _apTzWant.clear();
+  if (!codes.length) return;
+  codes.forEach(c => _apTzAsked.add(c));
+  _apTzBusy = true;
+  try {
+    const r = await fetch(PUSH_WORKER_URL + '/airport-tz', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codes })
+    });
+    const d = r.ok ? await r.json() : null;
+    // Codes the Worker couldn't place are kept as '' so they aren't asked again
+    if (d && d.zones) codes.forEach(c => { if (typeof d.zones[c] === 'string') _apTz[c] = d.zones[c]; });
+    try { localStorage.setItem(_AP_TZ_KEY, JSON.stringify(_apTz)); } catch (e) {}
+  } catch (e) {}
+  _apTzBusy = false;
+  _fillFlightDurs();
+  if (_apTzWant.size) _apTzFetch();
+}
+// Minutes in the air for "UA869 SFO → HKG · 1:05am – 6:45am" leaving on iso
+// (the date only picks summer or winter time); null while a zone is unknown
+function _flightDurMin(line, iso) {
+  const p = _bkParseFlight(line);
+  if (!p.from || !p.to || p.depMin == null || p.arrMin == null) return null;
+  const a = _apTz[p.from], b = _apTz[p.to];
+  if (a == null || b == null) { _apTzNeed(p.from); _apTzNeed(p.to); return null; }
+  if (!a || !b) return null;
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? new Date(iso + 'T12:00:00Z') : new Date();
+  let off;
+  try { off = _tzOffsetMinutes(b, at) - _tzOffsetMinutes(a, at); } catch (e) { return null; }
+  // Under a day in the air, so the clock difference less the zone change, mod a day
+  const d = (((p.arrMin - p.depMin - off) % 1440) + 1440) % 1440;
+  return d || null;
+}
+// The duration pill: one flight, or a whole connection ("16h 15m total") when
+// given several lines plus the layovers between them (add, in minutes)
+function _flightDurPill(lines, isos, opts) {
+  lines = [].concat(lines).filter(Boolean);
+  isos = [].concat(isos || []);
+  opts = opts || {};
+  const el = `<span class="flight-dur${opts.cls ? ' ' + opts.cls : ''}" data-lines="${escAttr(lines.join('\n'))}" data-isos="${escAttr(isos.join(','))}"` +
+    `${opts.add ? ` data-add="${opts.add}"` : ''}${opts.total ? ' data-total="1"' : ''}>`;
+  return el + escHtml(_flightDurText(lines, isos, opts.add, opts.total)) + '</span>';
+}
+function _flightDurText(lines, isos, add, total) {
+  let sum = +add || 0;
+  for (let i = 0; i < lines.length; i++) {
+    const d = _flightDurMin(lines[i], isos[i] || isos[0]);
+    if (d == null) return '';
+    sum += d;
+  }
+  return lines.length ? _fmtDur(sum) + (total ? ' total' : '') : '';
+}
+// Fill pills drawn before their airports' time zones were known
+function _fillFlightDurs() {
+  document.querySelectorAll('.flight-dur:empty').forEach(el => {
+    const lines = (el.dataset.lines || '').split('\n').filter(Boolean);
+    el.textContent = _flightDurText(lines, (el.dataset.isos || '').split(','), el.dataset.add, el.dataset.total);
+  });
+}
+// "Jun 6" on a trip → its ISO date
+function _flightLabelISO(trip, label, fallback) {
+  const [mon, num] = String(label || '').trim().split(/\s+/);
+  return (mon && num && dayISO({ dateMonth: mon, dateNum: num }, trip.year)) || fallback || '';
+}
+
 window.openLogiCities = function() {
   const el = document.querySelector('#tripLogisticsPanel .logi-sec[data-logi-sec="cities"]');
   if (!el) return;
@@ -5442,7 +5533,7 @@ function _bookingsSectionHTML(trip, tripId) {
       const plus1 = f.arrMin != null ? Math.floor(f.arrAbs / 1440) - Math.floor(f.depAbs / 1440) : 0;
       const times = f.line.split(' · ').slice(1).join(' · ') + (plus1 > 0 ? ' +' + plus1 : '');
       return `<div class="bk-card" data-line="${escAttr(f.line)}" onclick="openFlightSheet(this.dataset.line)"><div class="bk-card-head"><span class="bk-name">✈️ ${escHtml(f.line.split(' · ')[0])}</span>${pill(confFrom(subs.flightsBooked, f.num))}${x('_cancelFlight(this.closest(\'.bk-card\').dataset.line)')}</div>
-      <div class="bk-card-sub">${escHtml([f.when, times, f.who.join(', ')].filter(Boolean).join(' · '))}</div></div>`;
+      <div class="bk-card-sub">${escHtml([f.when, times].filter(Boolean).join(' · '))}${_flightDurPill(f.line, f.iso, { cls: 'plain' })}${f.who.length ? ' · ' + escHtml(f.who.join(', ')) : ''}</div></div>`;
     }
     const last = c.legs[c.legs.length - 1];
     const route = [f.from, ...c.legs.map(l => l.to)].join(' → ');
@@ -5451,9 +5542,9 @@ function _bookingsSectionHTML(trip, tripId) {
     const stops = c.legs.length - 1;
     const times = f.depMin != null && last.arrMin != null ? hhmm(f.depMin) + ' – ' + hhmm(last.arrMin) + (plus > 0 ? ' +' + plus : '') : '';
     const legs = c.legs.map((l, k) => (k ? `<div class="bk-lay">${escHtml(dur(l.layover))} layover in ${escHtml(l.from)}</div>` : '') +
-      `<div class="bk-leg" data-line="${escAttr(l.line)}" onclick="event.stopPropagation();openFlightSheet(this.dataset.line)"><span><b>${escHtml(l.num)}</b> ${escHtml(l.from + ' → ' + l.to + (l.depMin != null ? ' · ' + hhmm(l.depMin) + ' – ' + hhmm(l.arrMin) : ''))}</span>${x('_cancelFlight(this.closest(\'.bk-leg\').dataset.line)')}</div>`).join('');
+      `<div class="bk-leg" data-line="${escAttr(l.line)}" onclick="event.stopPropagation();openFlightSheet(this.dataset.line)"><span><b>${escHtml(l.num)}</b> ${escHtml(l.from + ' → ' + l.to + (l.depMin != null ? ' · ' + hhmm(l.depMin) + ' – ' + hhmm(l.arrMin) : ''))}</span>${_flightDurPill(l.line, l.iso)}${x('_cancelFlight(this.closest(\'.bk-leg\').dataset.line)')}</div>`).join('');
     return `<div class="bk-card" data-line="${escAttr(f.line)}" onclick="openFlightSheet(this.dataset.line)"><div class="bk-card-head"><span class="bk-name">✈️ ${escHtml(route)}</span>${confs.map(pill).join('')}</div>
-      <div class="bk-card-sub">${escHtml([f.when, times, stops + (stops === 1 ? ' stop' : ' stops'), c.who.join(', ')].filter(Boolean).join(' · '))}</div>
+      <div class="bk-card-sub">${escHtml([f.when, times, stops + (stops === 1 ? ' stop' : ' stops')].filter(Boolean).join(' · '))}${_flightDurPill(c.legs.map(l => l.line), c.legs.map(l => l.iso), { cls: 'plain', total: true, add: c.legs.reduce((t, l) => t + (l.layover || 0), 0) })}${c.who.length ? ' · ' + escHtml(c.who.join(', ')) : ''}</div>
       <div class="bk-legs">${legs}</div></div>`;
   };
   const gapHTML = g => `<div class="bk-card warn bk-gap" data-cf-leg="${escAttr(g.gap.key)}" onclick="openLogiCities()">
@@ -6220,10 +6311,11 @@ function _moveSplitHTML(trip, move, day, items, sides) {
   const line = ((Array.isArray(raw) ? raw : [raw]).find(fi => fi && fi.formatted) || {}).formatted || '';
   const conf = line && !isShareView ? _flightConf(trip, line) : '';
   const meta = [f.num, conf ? '#' + conf : ''].filter(Boolean).join(' · ');
+  const dur = line ? _flightDurPill(line, dayISO(day, trip.year)) : '';
   return `<div class="day-rail">
     ${stop(move.from, move.typed ? day : move.prevDay)}
     ${group('from')}
-    <button type="button" class="rail-flight"${line ? ` data-line="${escAttr(line)}" onclick="openFlightSheet(this.dataset.line)"` : ''}><span class="rail-flight-plane">✈</span>${_clockHTML(f.dep)} ${escHtml(f.from)} → ${f.arr ? _clockHTML(f.arr) + ' ' : ''}${escHtml(f.to)}${meta ? ` <span class="rail-flight-m">· ${escHtml(meta)}</span>` : ''}</button>
+    <button type="button" class="rail-flight"${line ? ` data-line="${escAttr(line)}" onclick="openFlightSheet(this.dataset.line)"` : ''}><span class="rail-flight-plane">✈</span>${_clockHTML(f.dep)} ${escHtml(f.from)} → ${f.arr ? _clockHTML(f.arr) + ' ' : ''}${escHtml(f.to)}${meta ? ` <span class="rail-flight-m">· ${escHtml(meta)}</span>` : ''}${dur}</button>
     ${stop(move.to, day)}
     ${group('to')}
   </div>`;
@@ -6262,8 +6354,8 @@ function renderTripItinerary(trip) {
       <div class="flight-banner">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Outbound Flights · ${_legDateLabel(_legDates(trip, 'flightOut'))}</div>
-          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'))}
+          <div class="flight-label">Outbound Flights · ${_legDateLabel(_legDates(trip, 'flightOut'))}${_legTotalPill(trip, 'flightOut')}</div>
+          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'), trip, 'flightOut')}
         </div>
       </div>`;
   }
@@ -6501,8 +6593,8 @@ function renderTripItinerary(trip) {
       <div class="flight-banner" style="margin:16px 16px 10px;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Return Flights · ${_legDateLabel(_legDates(trip, 'flightReturn'))}</div>
-          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'))}
+          <div class="flight-label">Return Flights · ${_legDateLabel(_legDates(trip, 'flightReturn'))}${_legTotalPill(trip, 'flightReturn')}</div>
+          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'), trip, 'flightReturn')}
         </div>
       </div>`;
   }
@@ -6726,8 +6818,8 @@ async function renderTripOverview(trip) {
       <div class="flight-banner" style="margin:16px 16px 0;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Outbound · ${_legDateLabel(_legDates(trip, 'flightOut'))}</div>
-          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'))}
+          <div class="flight-label">Outbound · ${_legDateLabel(_legDates(trip, 'flightOut'))}${_legTotalPill(trip, 'flightOut')}</div>
+          ${_buildFlightRows(trip.flightOut, trip.flightOutNames, trip.flightOutDayOffsets, _legDates(trip, 'flightOut'), trip, 'flightOut')}
         </div>
       </div>`;
   }
@@ -6742,7 +6834,7 @@ async function renderTripOverview(trip) {
         <div class="flight-icon">✈️</div>
         <div>
           <div class="flight-label">Flight${_flights.length > 1 ? 's' : ''} · ${_flights[0]?.date||''}</div>
-          ${_buildFlightRowsFromInfos(_flights)}
+          ${_buildFlightRowsFromInfos(_flights, trip, dayISO(day, trip.year))}
         </div>
       </div>`;
   });
@@ -6751,8 +6843,8 @@ async function renderTripOverview(trip) {
       <div class="flight-banner" style="margin:10px 16px 0;">
         <div class="flight-icon">✈️</div>
         <div>
-          <div class="flight-label">Return · ${_legDateLabel(_legDates(trip, 'flightReturn'))}</div>
-          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'))}
+          <div class="flight-label">Return · ${_legDateLabel(_legDates(trip, 'flightReturn'))}${_legTotalPill(trip, 'flightReturn')}</div>
+          ${_buildFlightRows(trip.flightReturn, trip.flightReturnNames, trip.flightReturnDayOffsets, _legDates(trip, 'flightReturn'), trip, 'flightReturn')}
         </div>
       </div>`;
   }
@@ -11551,9 +11643,47 @@ function _dayOffsetBadge(f, offset) {
   return _isOvernightFlight(f) ? '<span class="flight-next-day">+1</span>' : '';
 }
 
-function _buildFlightRows(flightStr, names, offsets, dates) {
+// An outbound or return list's flights (each line once) on one timeline. A
+// flight that leaves from where the one before it landed, within a day, gets
+// that layover; chain: every flight connects to the one before (DEN → YUL → LYS).
+function _legTimelineInfo(trip, field) {
+  const lines = String(trip[field] || '').split('\n').filter(Boolean);
+  const dates = _legDates(trip, field), offs = trip[field + 'DayOffsets'] || [];
+  const range = _tripRangeISO(trip);
+  const fallback = field === 'flightReturn' ? range.end : range.start;
+  const seen = new Map();
+  lines.forEach((l, i) => {
+    if (!seen.has(l)) seen.set(l, Object.assign({ line: l, iso: _flightLabelISO(trip, dates[i], fallback), offset: offs[i] ?? null }, _bkParseFlight(l)));
+  });
+  const list = _bkTimeline([...seen.values()], true);
+  const byLine = new Map();
+  let chain = list.length > 1, lay = 0;
+  list.forEach((f, i) => {
+    byLine.set(f.line, f);
+    const p = list[i - 1];
+    if (!p) return;
+    const gap = f.depAbs - p.arrAbs;
+    if (p.to && p.to === f.from && gap >= 0 && gap <= 24 * 60) { f.layover = gap; f.prevLine = p.line; lay += gap; }
+    else chain = false;
+  });
+  return { list, byLine, chain, lay };
+}
+// "16h 15m total" for a banner's header when its flights make one connection
+function _legTotalPill(trip, field) {
+  const info = _legTimelineInfo(trip, field);
+  if (!info.chain) return '';
+  return _flightDurPill(info.list.map(f => f.line), info.list.map(f => f.iso), { add: info.lay, total: true, cls: 'head' });
+}
+
+function _buildFlightRows(flightStr, names, offsets, dates, trip, field) {
   let flights = (flightStr || '').split('\n').filter(Boolean);
   if (!flights.length) return '';
+  const info = trip && field ? _legTimelineInfo(trip, field) : null;
+  const tl = f => (info && info.byLine.get(f)) || {};
+  const dur = f => info ? _flightDurPill(f, tl(f).iso) : '';
+  // "5h 23m layover in YUL" between two flights that connect
+  const lay = (f, prev) => prev != null && tl(f).prevLine === prev && tl(f).layover != null
+    ? `<div class="flight-layover">${escHtml(_fmtDur(tl(f).layover))} layover in ${escHtml(tl(f).from)}</div>` : '';
   // Travel order by airport, whatever order the flights were added in
   const order = _flightTravelOrder(flights, names);
   flights = order.map(i => flights[i]);
@@ -11562,9 +11692,9 @@ function _buildFlightRows(flightStr, names, offsets, dates) {
   dates = dates ? order.map(i => dates[i]) : dates;
   // Each flight's date in front of it when they don't all leave the same day
   const dated = new Set((dates || []).filter(Boolean)).size > 1;
-  const fRow = (f, i) => `<div class="flight-row">${dated && dates[i] ? `<span class="flight-date">${escHtml(dates[i])}</span> · ` : ''}<span class="flight-code">${f.split(' ')[0]}</span> ${f.slice(f.indexOf(' ')+1)}${_dayOffsetBadge(f, (offsets||[])[i])}</div>`;
+  const fRow = (f, i) => `<div class="flight-row">${dated && dates[i] ? `<span class="flight-date">${escHtml(dates[i])}</span> · ` : ''}<span class="flight-code">${f.split(' ')[0]}</span> ${f.slice(f.indexOf(' ')+1)}${_dayOffsetBadge(f, (offsets||[])[i])}${dur(f)}</div>`;
   const hasNames = (names || []).some(n => n);
-  if (!hasNames) return flights.map((f, i) => fRow(f, i)).join('');
+  if (!hasNames) return flights.map((f, i) => lay(f, flights[i - 1]) + fRow(f, i)).join('');
   const groups = [];
   let cur = null;
   flights.forEach((f, i) => {
@@ -11573,7 +11703,7 @@ function _buildFlightRows(flightStr, names, offsets, dates) {
     cur.flights.push({ f, i });
   });
   return groups.map(g =>
-    `<div class="flight-traveler-group">${g.name ? `<div class="flight-traveler-group-name">${g.name}</div>` : ''}${g.flights.map(x => fRow(x.f, x.i)).join('')}</div>`
+    `<div class="flight-traveler-group">${g.name ? `<div class="flight-traveler-group-name">${g.name}</div>` : ''}${g.flights.map((x, k) => lay(x.f, k ? g.flights[k - 1].f : null) + fRow(x.f, x.i)).join('')}</div>`
   ).join('');
 }
 
@@ -11599,20 +11729,21 @@ function _transitCardHTML(trip, day) {
       ? (m[4] ? `<span class="transit-t">${escHtml(m[4])}</span>` : '') + `<span class="transit-ap">${escHtml(m[2])}</span><span class="transit-arrow">→</span>` +
         (m[5] ? `<span class="transit-t">${escHtml(m[5])}</span>${_dayOffsetBadge(line, fi.dayOffset)}` : '') + `<span class="transit-ap">${escHtml(m[3])}</span>`
       : `<span class="transit-t">${escHtml(line)}</span>`;
-    const meta = [m ? m[1] : '', names.join(', ')].filter(Boolean).join(' · ');
+    const meta = [m ? escHtml(m[1]) + _flightDurPill(line, iso) : '', escHtml(names.join(', '))].filter(Boolean).join(' · ');
     return `<button type="button" class="transit-row" data-line="${escAttr(line)}" onclick="openFlightSheet(this.dataset.line)">
       <span class="transit-plane" aria-hidden="true">✈️</span>
-      <span class="transit-body">${k ? '' : `<span class="transit-eyebrow" style="display:block;">${escHtml(eyebrow)}</span>`}<span class="transit-route">${route}</span>${meta ? `<span class="transit-meta" style="display:block;">${escHtml(meta)}</span>` : ''}</span>
+      <span class="transit-body">${k ? '' : `<span class="transit-eyebrow" style="display:block;">${escHtml(eyebrow)}</span>`}<span class="transit-route">${route}</span>${meta ? `<span class="transit-meta" style="display:block;">${meta}</span>` : ''}</span>
       ${conf ? `<span class="transit-conf">#${escHtml(conf)}</span>` : ''}
     </button>`;
   }).join('');
   return `<div class="transit-card">${rows}</div>`;
 }
 
-function _buildFlightRowsFromInfos(flightInfos) {
+function _buildFlightRowsFromInfos(flightInfos, trip, iso) {
   if (!flightInfos || !flightInfos.length) return '';
   flightInfos = _sortFlightObjs(flightInfos.filter(Boolean));
-  const fRow = f => `<div class="flight-row"><span class="flight-code">${f.formatted.split(' ')[0]}</span> ${f.formatted.slice(f.formatted.indexOf(' ')+1)}${_dayOffsetBadge(f.formatted, f.dayOffset)}</div>`;
+  const dur = f => trip ? _flightDurPill(f.formatted, iso || _flightLabelISO(trip, f.date)) : '';
+  const fRow = f => `<div class="flight-row"><span class="flight-code">${f.formatted.split(' ')[0]}</span> ${f.formatted.slice(f.formatted.indexOf(' ')+1)}${_dayOffsetBadge(f.formatted, f.dayOffset)}${dur(f)}</div>`;
   const hasNames = flightInfos.some(fi => fi.travelerName);
   if (!hasNames) return flightInfos.map(fRow).join('');
   const groups = [];
