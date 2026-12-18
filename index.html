@@ -12748,11 +12748,8 @@ function _imPaint(tripId) {
       html += '<div class="im-intro">For <b>' + escHtml(names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + '</b>' +
         ' on ' + escHtml(nationalities.join(' and ')) + ' passports, in trip order. Each step links to the official site.</div>';
     }
-    if (st.open === null) {
-      // Start with the first country that still has something to do open
-      const first = countries.find(c => _imRows(c, nTravelers).some(r => !checks[r.key]));
-      st.open = new Set(first ? [first.key] : []);
-    }
+    // Every country starts collapsed; tapping one opens it
+    if (st.open === null) st.open = new Set();
     html += countries.map(c => _imCardHTML(tripId, c, checks, passports, st.open.has(c.key), nTravelers)).join('') || '<div class="im-empty">No countries to enter on this trip.</div>';
     html += '<div class="im-src">Checked ' + imFmt(localISO(new Date(res.checkedAt || Date.now())), true) +
       '.' +
