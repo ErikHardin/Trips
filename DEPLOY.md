@@ -307,3 +307,19 @@ tied to a trip or dates. Each one starts as a copy of the master packing list
 and is stored under `packingLists/` in the database. Deploy
 `database.rules.json` once — it adds the admin-only `packingLists` rule.
 Until then, creating a list fails with a permission error.
+
+## Passports and the Immigration checklist
+
+Settings → **Passports** stores each traveler's name, passport country and
+expiry date (never the number). Admins edit the family list
+(`passports/family`, used on shared trips); a user edits their own
+(`passports/users/{emailKey}`, used on the trips they own). Deploy
+`database.rules.json` once — it adds the `passports` rules. Until then, saving a
+passport fails with a permission error.
+
+Logistics → **Immigration** calls the Worker's `/immigration` route, which asks
+Claude (with web search) for each country's entry requirements and saves them at
+`trips/{tripId}/logistics/immigration`. It uses the existing `ANTHROPIC_KEY`;
+web search must be turned on for the API key's organization in the Claude
+Console's settings. Each lookup costs a few cents to a few tens of
+cents, and only runs when someone taps **Look up** or **Check again**.

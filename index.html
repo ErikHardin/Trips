@@ -605,6 +605,79 @@ body {
 .logi-sec-body { display: none; padding-bottom: 14px; }
 .logi-sec.open .logi-sec-body { display: block; }
 
+/* Logistics → Immigration */
+.im-wrap { padding: 0 16px; }
+.im-intro { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 10px; }
+.im-intro b { color: var(--ink); font-weight: 500; }
+.im-card { background: var(--warm-white); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; margin-bottom: 10px; }
+.im-card.done { border-color: color-mix(in srgb, var(--sage) 45%, var(--border)); }
+.im-head { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 13px; background: none; border: none; font-family: inherit; color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.im-ring { position: relative; width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; font-size: 17px; }
+.im-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.im-ring circle { fill: none; stroke-width: 3; }
+.im-ring .bg { stroke: var(--sand); }
+.im-ring .fg { stroke: var(--sage); stroke-linecap: round; transition: stroke-dashoffset .3s; }
+.im-t { flex: 1; min-width: 0; }
+.im-t b { display: block; font-size: 14.5px; font-weight: 500; }
+.im-t small { font-size: 12px; color: var(--muted); }
+.im-pill { font-size: 11px; padding: 3px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+.im-pill.free { background: var(--sage-light); color: var(--sage); }
+.im-pill.need { background: var(--terracotta-light); color: var(--terracotta); }
+.im-pill.form { background: var(--blue-light); color: var(--blue); }
+.im-chev { flex-shrink: 0; color: var(--muted); transition: transform .2s; }
+.im-card.open .im-chev { transform: rotate(180deg); }
+.im-body { display: none; border-top: 1px solid var(--border); }
+.im-card.open .im-body { display: block; }
+.im-summary { font-size: 12.5px; color: var(--ink); line-height: 1.45; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.im-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+.im-fact { background: var(--cream); padding: 8px 13px; }
+.im-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.im-fact span { display: block; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.im-fact b { font-size: 13px; font-weight: 500; }
+.im-row { display: flex; align-items: flex-start; gap: 11px; padding: 11px 12px 11px 14px; border-top: 1px solid var(--border); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.im-facts + .im-row, .im-summary + .im-row { border-top: none; }
+.im-row.auto { cursor: default; }
+.im-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--sand-dark); background: var(--cream); flex-shrink: 0; margin-top: 1px; display: grid; place-items: center; transition: all .15s; }
+.im-row.on .im-box { background: var(--sage); border-color: var(--sage); }
+.im-row.on .im-box::after { content: '✓'; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.im-row.bad .im-box { background: var(--terracotta-light); border-color: var(--terracotta); }
+.im-row.bad .im-box::after { content: '!'; color: var(--terracotta); font-size: 12px; font-weight: 700; line-height: 1; }
+.im-row-t { flex: 1; min-width: 0; }
+.im-row-l { display: block; font-size: 13.5px; color: var(--ink); }
+.im-row.on:not(.auto) .im-row-l { color: var(--muted); text-decoration: line-through; }
+.im-row-t small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.im-row-t small.due { color: var(--terracotta); }
+.im-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; font-weight: 500; color: var(--terracotta); text-decoration: none; border: 1px solid color-mix(in srgb, var(--terracotta) 40%, transparent); border-radius: 999px; padding: 4px 10px; }
+.im-foot { display: flex; justify-content: space-between; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+.im-foot a { color: var(--muted); }
+.im-who { background: var(--warm-white); border: 1px solid var(--border); border-radius: 14px; padding: 4px 13px; margin-bottom: 10px; }
+.im-who-h { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 500; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); padding: 8px 0 2px; }
+.im-who-h button { font-family: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--terracotta); background: none; border: none; padding: 4px 0; cursor: pointer; }
+.im-w { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13.5px; }
+.im-who-h + .im-w { border-top: none; }
+.im-w > span:first-child { flex: 1; min-width: 0; }
+.im-w small { font-size: 12px; color: var(--muted); }
+.im-src { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.45; margin-top: 4px; }
+.im-src button { font-family: inherit; font-size: 11px; color: var(--terracotta); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; }
+.im-stale { font-size: 12px; color: var(--ink); background: var(--gold-light); border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; line-height: 1.45; }
+.im-stale button { font-family: inherit; font-size: 12px; color: var(--terracotta); background: none; border: none; padding: 0; cursor: pointer; font-weight: 500; }
+.im-empty { font-size: 12.5px; color: var(--muted); line-height: 1.45; text-align: center; padding: 6px 4px 10px; }
+.im-err { font-size: 12px; color: var(--terracotta); text-align: center; margin: 8px 0 0; }
+/* Passport list (Settings and the Immigration travelers box) */
+.pp-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.pp-row:first-child { border-top: none; }
+.pp-t { flex: 1; min-width: 0; }
+.pp-t b { display: block; font-size: 14px; font-weight: 500; color: var(--ink); }
+.pp-t small { font-size: 12px; color: var(--muted); }
+.pp-t small.warn { color: var(--terracotta); }
+.pp-act { font-family: inherit; font-size: 12.5px; color: var(--terracotta); background: none; border: none; padding: 6px 2px; cursor: pointer; }
+.pp-form { background: var(--cream); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 6px 0 4px; }
+.pp-form .form-input { background: var(--warm-white); }
+.pp-form-row { display: flex; gap: 8px; }
+.pp-form-row > div { flex: 1; min-width: 0; }
+.pp-add { display: block; width: 100%; text-align: left; font-family: inherit; font-size: 12.5px; color: var(--terracotta); background: none; border: none; border-top: 1px solid var(--border); padding: 10px 0 4px; cursor: pointer; }
+.pp-hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 6px; }
+
 /* Logistics → Getting between cities */
 .cf-wrap { padding: 0 16px; }
 .cf-intro { font-size: 12px; color: var(--muted); line-height: 1.45; }
@@ -2114,6 +2187,20 @@ input[type="date"].form-input::-webkit-datetime-edit-fields-wrapper { padding: 0
             <input class="form-input" type="time" id="notifyQuietEnd" style="margin:0;" onchange="saveNotifyPref('quietEnd', this.value || '07:00')">
           </div>
           <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;">Quiet hours hold reminders until the morning. "Leave now" and flight changes still come through.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PASSPORTS (admins: the family's, used on shared trips; users: their own) -->
+    <div class="admin-section user-section">
+      <div class="admin-panel">
+        <div class="admin-panel-header" id="passportSectionHeader" onclick="toggleAdminSection('passportSection')">
+          <div class="admin-section-title">Passports</div>
+          <span class="admin-panel-toggle" id="passportSectionToggle">+</span>
+        </div>
+        <div class="admin-panel-body" id="passportSectionBody" style="display:none;">
+          <div class="pp-hint" id="passportSectionHint"></div>
+          <div id="passportSectionList"></div>
         </div>
       </div>
     </div>
@@ -12195,6 +12282,8 @@ async function _renderLogisticsInner(tripId, panel) {
   // Keep the flight list on screen while the redraw fills it in again — an
   // empty list for a moment shortens the page and the scroll position jumps up
   const _cfPrevBody = (document.getElementById('cfBody') || {}).innerHTML || '';
+  const imStays = _imStays(_trip);
+  const _imPrevBody = (document.getElementById('imBody') || {}).innerHTML || '';
   panel.innerHTML =
     '<div class="logi-toolbar"><button type="button" id="logiAllBtn" onclick="toggleAllLogiSections()"></button></div>' +
 
@@ -12204,6 +12293,10 @@ async function _renderLogisticsInner(tripId, panel) {
 
     _logiSection(tripId, 'checklist', 'Booking Checklist', checklist.summary,
       '<div class="logistics-section" style="padding-top:0;">' + checklist.body + '</div>') +
+
+    (imStays.length ? _logiSection(tripId, 'immigration', 'Immigration',
+      _imSummaryHTML(logistics.immigration, logistics.immigrationChecks),
+      '<div class="im-wrap" id="imBody">' + _imPrevBody + '</div>') : '') +
 
     (legs.length ? _logiSection(tripId, 'cities', 'Getting between cities',
       escHtml(_cfSummary(_trip, legs, logistics.cityFlights)),
@@ -12216,7 +12309,442 @@ async function _renderLogisticsInner(tripId, panel) {
     '<div style="height:32px;"></div>';
   _syncLogiAllBtn();
   if (legs.length) renderCityFlights(tripId, legs, logistics.cityFlights);
+  if (imStays.length) renderImmigration(tripId, logistics);
 }
+
+// ════════════════════════════════════════
+//  PASSPORTS + LOGISTICS → IMMIGRATION
+// ════════════════════════════════════════
+// Passports live outside trips (trips are readable by share link): admins keep
+// the family's at passports/family, used on shared trips; a 'user' account keeps
+// its own at passports/users/{emailKey}, used on the trips it owns. Only a name,
+// the passport country and the expiry date are stored.
+// Entry requirements come from the Worker (/immigration), which asks Claude with
+// web search and saves the answer at trips/{id}/logistics/immigration. Check-offs
+// are trips/{id}/logistics/immigrationChecks/{countryKey_stepId[_traveler]}.
+const IM_COUNTRY_CODES = ('AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HK HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ LA LB LC LI LK LR LS LT LU LV LY ' +
+  'MA MC MD ME MG MH MK ML MM MN MO MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PS PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VN VU WS XK YE ZA ZM ZW').split(' ');
+const IM_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+let _imRegionNames = null;
+function imCountryName(code) {
+  try {
+    _imRegionNames = _imRegionNames || new Intl.DisplayNames(['en'], { type: 'region' });
+    return _imRegionNames.of(code) || code;
+  } catch (e) { return code; }
+}
+function imFlag(code) {
+  return /^[A-Z]{2}$/.test(code || '') ? String.fromCodePoint(...[...code].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '';
+}
+function imFmt(iso, withYear) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return IM_MON[m - 1] + ' ' + d + (withYear ? ', ' + y : '');
+}
+function imFmtMonthYear(iso) {
+  if (!/^\d{4}-\d{2}/.test(iso || '')) return '';
+  return IM_MON[Number(iso.slice(5, 7)) - 1] + ' ' + iso.slice(0, 4);
+}
+// Calendar months later; the 31st six months on becomes the last day of that month
+function imAddMonths(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+function _imSlug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'; }
+
+// ── Passports ──
+function _imEmailKey(email) { return String(email || '').toLowerCase().replace(/\./g, ','); }
+function myPassportPath() {
+  return userRole === 'admin' ? 'passports/family' : 'passports/users/' + _imEmailKey(currentUser && currentUser.email);
+}
+// A trip owned by a 'user' account uses that person's passports; any other trip
+// is a shared (family) trip
+async function tripPassportPath(tripId) {
+  const ownerId = String((allTrips[tripId] || {}).ownerId || '').toLowerCase();
+  if (!ownerId) return 'passports/family';
+  if (userRole === 'admin') {
+    await loadUserOwnerEmails();
+    const isUserTrip = !!userOwnerEmails && [...userOwnerEmails].some(e => String(e).toLowerCase() === ownerId);
+    return isUserTrip ? 'passports/users/' + _imEmailKey(ownerId) : 'passports/family';
+  }
+  return 'passports/users/' + _imEmailKey(ownerId);
+}
+// [{ id, name, country, expiry }] in the order added; null when this account can't read them
+async function loadPassports(path) {
+  try {
+    const snap = await window._get(window._ref(window._db, path));
+    return Object.entries(snap.val() || {})
+      .filter(([, p]) => p && p.name)
+      .map(([id, p]) => ({ id, name: String(p.name), country: String(p.country || ''), expiry: String(p.expiry || ''), createdAt: p.createdAt || 0 }))
+      .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name));
+  } catch (e) { return null; }
+}
+
+// One editable passport list per container id: { path, onChange, list }
+const _ppLists = {};
+const _ppEditing = {}; // container id → passport id being edited, 'new', or null
+let _ppCountryOptions = null;
+function _ppCountrySelect(id, value) {
+  if (!_ppCountryOptions) {
+    _ppCountryOptions = IM_COUNTRY_CODES.map(c => [c, imCountryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+  }
+  return '<select class="form-input" id="' + id + '">' +
+    _ppCountryOptions.map(([c, n]) => '<option value="' + c + '"' + (c === value ? ' selected' : '') + '>' + imFlag(c) + ' ' + escHtml(n) + '</option>').join('') +
+    '</select>';
+}
+function _ppFormHTML(cid, p, fallbackCountry) {
+  const base = 'pp-' + cid;
+  return '<div class="pp-form">' +
+    '<label class="form-label">Name</label>' +
+    '<input class="form-input" id="' + base + '-name" maxlength="40" placeholder="First name" value="' + escAttr(p ? p.name : '') + '">' +
+    '<div class="pp-form-row">' +
+      '<div><label class="form-label">Passport country</label>' + _ppCountrySelect(base + '-country', p ? p.country : fallbackCountry) + '</div>' +
+      '<div><label class="form-label">Expires</label><input class="form-input" type="date" id="' + base + '-expiry" value="' + escAttr(p ? p.expiry : '') + '"></div>' +
+    '</div>' +
+    '<div class="det-btns">' +
+      '<button type="button" class="form-btn" onclick="ppSave(\'' + cid + '\')">Save</button>' +
+      '<button type="button" class="form-btn secondary" onclick="ppEdit(\'' + cid + '\', null)">Cancel</button>' +
+    '</div>' +
+    (p ? '<button type="button" class="pp-act" style="display:block;margin:8px auto 0;" onclick="ppRemove(\'' + cid + '\', \'' + p.id + '\')">Remove ' + escHtml(p.name) + '</button>' : '') +
+    '</div>';
+}
+function _ppListHTML(cid) {
+  const list = _ppLists[cid].list || [];
+  const editing = _ppEditing[cid];
+  const today = todayISO();
+  const rows = list.map(p => {
+    if (editing === p.id) return _ppFormHTML(cid, p);
+    const expired = p.expiry && p.expiry < today;
+    const soon = p.expiry && !expired && p.expiry < imAddMonths(today, 12);
+    const sub = (imFlag(p.country) + ' ' + escHtml(imCountryName(p.country))) + ' · ' +
+      (p.expiry ? (expired ? 'expired ' : 'expires ') + imFmt(p.expiry, true) + (soon ? ' · renew soon' : '') : 'add the expiry date');
+    return '<div class="pp-row"><div class="pp-t"><b>' + escHtml(p.name) + '</b><small' + (expired || soon || !p.expiry ? ' class="warn"' : '') + '>' + sub + '</small></div>' +
+      '<button type="button" class="pp-act" onclick="ppEdit(\'' + cid + '\', \'' + p.id + '\')">Edit</button></div>';
+  }).join('');
+  const add = editing === 'new'
+    ? _ppFormHTML(cid, null, (list[0] && list[0].country) || 'US')
+    : '<button type="button" class="pp-add" onclick="ppEdit(\'' + cid + '\', \'new\')">+ Add traveler</button>';
+  return rows + add;
+}
+async function mountPassportList(cid, path, onChange) {
+  _ppLists[cid] = { path, onChange, list: [] };
+  const el = document.getElementById(cid);
+  if (!el) return;
+  const list = await loadPassports(path);
+  if (!_ppLists[cid] || _ppLists[cid].path !== path) return;
+  if (list === null) { el.innerHTML = '<div class="pp-hint">Couldn’t load passports.</div>'; return; }
+  _ppLists[cid].list = list;
+  if (!list.length && _ppEditing[cid] === undefined) _ppEditing[cid] = 'new';
+  el.innerHTML = _ppListHTML(cid);
+}
+window.ppEdit = function(cid, id) {
+  _ppEditing[cid] = id;
+  const el = document.getElementById(cid);
+  if (el && _ppLists[cid]) el.innerHTML = _ppListHTML(cid);
+};
+window.ppSave = async function(cid) {
+  const c = _ppLists[cid];
+  const id = _ppEditing[cid];
+  if (!c || !id) return;
+  const base = 'pp-' + cid;
+  const name = document.getElementById(base + '-name').value.trim().slice(0, 40);
+  const country = document.getElementById(base + '-country').value;
+  const expiry = document.getElementById(base + '-expiry').value || null;
+  if (!name) { showToast('Add a name'); return; }
+  try {
+    if (id === 'new') await window._push(window._ref(window._db, c.path), { name, country, expiry, createdAt: Date.now() });
+    else await window._update(window._ref(window._db, c.path + '/' + id), { name, country, expiry });
+  } catch (e) { showToast('Couldn’t save the passport: ' + e.message); return; }
+  _ppEditing[cid] = null;
+  await mountPassportList(cid, c.path, c.onChange);
+  if (c.onChange) c.onChange();
+};
+window.ppRemove = async function(cid, id) {
+  const c = _ppLists[cid];
+  const p = c && (c.list || []).find(x => x.id === id);
+  if (!p) return;
+  const ok = await showConfirmDialog('Remove ' + escHtml(p.name) + '’s passport?', 'The Immigration checklist will stop checking it.', 'Remove');
+  if (!ok) return;
+  try { await window._remove(window._ref(window._db, c.path + '/' + id)); }
+  catch (e) { showToast('Couldn’t remove it: ' + e.message); return; }
+  _ppEditing[cid] = null;
+  await mountPassportList(cid, c.path, c.onChange);
+  if (c.onChange) c.onChange();
+};
+async function renderPassportSettings() {
+  const hint = document.getElementById('passportSectionHint');
+  if (hint) hint.textContent = (userRole === 'admin'
+    ? 'Used by the Immigration checklist on your shared trips.'
+    : 'Used by the Immigration checklist on your own trips.') +
+    ' Only the passport country and expiry date are saved, never the passport number.';
+  await mountPassportList('passportSectionList', myPassportPath(), null);
+}
+
+// ── Immigration section ──
+// The trip's stays: consecutive days in the same place, with dates
+function _imStays(trip) {
+  const out = [];
+  _tripDayEntries(trip || {}).forEach(([, day, iso]) => {
+    const place = _cfPlace(day);
+    if (!place || !iso) return;
+    const last = out[out.length - 1];
+    if (last && _cfNorm(last.place) === _cfNorm(place)) { last.to = iso; return; }
+    out.push({ place, region: String(day.region || '').trim(), from: iso, to: iso });
+  });
+  return out;
+}
+// Short fingerprint of the stays, to notice when the itinerary has changed since the check
+function _imSig(stays) {
+  const s = stays.map(x => x.place + '|' + x.region + '|' + x.from + '|' + x.to).join(';');
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h.toString(16) + '-' + stays.length;
+}
+// Checklist rows for a country: a per-traveler step gets one row per traveler
+function _imRows(c, travelerCount) {
+  const out = [];
+  (c.items || []).forEach(it => {
+    const base = c.key + '_' + it.id;
+    const names = it.travelers || [];
+    if (it.perTraveler && names.length && travelerCount > 1) {
+      names.forEach(n => out.push(Object.assign({}, it, { key: base + '_' + _imSlug(n), label: it.label + ' — ' + n })));
+    } else {
+      out.push(Object.assign({}, it, { key: base }));
+    }
+  });
+  return out;
+}
+function _imSummaryHTML(res, checks) {
+  if (!res || !Array.isArray(res.countries)) return 'Not checked yet';
+  const n = res.countries.length;
+  const nWord = n + (n === 1 ? ' country' : ' countries');
+  let all = 0, done = 0;
+  res.countries.forEach(c => _imRows(c, (res.travelers || []).length).forEach(r => { all++; if (checks && checks[r.key]) done++; }));
+  if (!all) return nWord + ' · nothing to apply for';
+  return '<span class="mini-bar"><i style="width:' + Math.round(done / all * 100) + '%"></i></span>' + done + ' of ' + all + ' done · ' + nWord;
+}
+// Does each traveler's passport last long enough for this country?
+function _imPassportCheck(c, passports) {
+  const start = c.passport.from === 'exit' ? (c.exitISO || c.entryISO) : c.entryISO;
+  if (!start) return null;
+  const need = c.passport.monthsValid ? imAddMonths(start, c.passport.monthsValid) : (c.exitISO || c.entryISO);
+  const results = (passports || []).filter(p => p.country !== c.code)
+    .map(p => ({ p, ok: !!p.expiry && p.expiry >= need }));
+  return { need, results, ok: results.length > 0 && results.every(r => r.ok) };
+}
+
+const _imState = {}; // tripId → { logistics, path, passports, open, loading, error, editing }
+async function renderImmigration(tripId, logistics) {
+  const st = _imState[tripId] = Object.assign(_imState[tripId] || { open: null }, { logistics: logistics || {} });
+  _imPaint(tripId);
+  st.path = await tripPassportPath(tripId);
+  st.passports = await loadPassports(st.path);
+  st.passportsLoaded = true;
+  _imPaint(tripId);
+}
+async function _imReloadPassports(tripId) {
+  const st = _imState[tripId];
+  if (!st) return;
+  st.passports = await loadPassports(st.path);
+  _imPaint(tripId);
+}
+
+function _imPaint(tripId) {
+  const body = document.getElementById('imBody');
+  const st = _imState[tripId];
+  if (!body || !st || currentTripId !== tripId) return;
+  const res = st.logistics.immigration;
+  const checks = st.logistics.immigrationChecks || {};
+  const passports = st.passports; // null: not visible to this account
+  const trip = allTrips[tripId] || {};
+  const stays = _imStays(trip);
+  const countries = res && Array.isArray(res.countries) ? res.countries : null;
+  const nTravelers = res && res.travelers ? res.travelers.length : (passports || []).length;
+  let html = '';
+
+  // Travelers and their passports
+  if (st.passportsLoaded && passports !== null) {
+    if (st.editing || !passports.length) {
+      html += '<div class="im-who"><div class="im-who-h"><span>Travelers on this trip</span>' +
+        (passports.length ? '<button type="button" onclick="imEditPassports(\'' + tripId + '\', false)">Done</button>' : '') + '</div>' +
+        (passports.length ? '' : '<div class="pp-hint">Add a passport for each person traveling.</div>') +
+        '<div id="imPassportList"></div></div>';
+    } else {
+      html += '<div class="im-who"><div class="im-who-h"><span>Travelers on this trip</span>' +
+        '<button type="button" onclick="imEditPassports(\'' + tripId + '\', true)">Edit</button></div>' +
+        passports.map(p => {
+          let pill = '';
+          if (!p.expiry) pill = '<span class="im-pill need">Add expiry date</span>';
+          else if (p.expiry < todayISO()) pill = '<span class="im-pill need">Expired</span>';
+          else if (countries) {
+            const short = countries.find(c => { const chk = _imPassportCheck(c, [p]); return chk && chk.results.length && !chk.ok; });
+            pill = short ? '<span class="im-pill need">Too short for ' + escHtml(short.name) + '</span>' : '<span class="im-pill free">Valid for trip</span>';
+          }
+          return '<div class="im-w"><span>' + escHtml(p.name) + ' <small>· ' + imFlag(p.country) + ' exp ' + (p.expiry ? imFmtMonthYear(p.expiry) : '—') + '</small></span>' + pill + '</div>';
+        }).join('') +
+        '</div>';
+    }
+  } else if (st.passportsLoaded) {
+    html += '<div class="im-intro">The passports for this trip are kept by its owner, so their dates aren’t checked here.</div>';
+  }
+
+  const canLookUp = passports === null || (passports || []).length > 0;
+  if (!countries) {
+    html += st.loading
+      ? '<div class="im-empty">Checking official sources for each country… this can take a minute or two.</div>'
+      : (canLookUp && st.passportsLoaded
+          ? '<div class="im-empty">Look up what everyone needs to enter each country on this trip, with links to apply.</div>' +
+            '<button type="button" class="form-btn" onclick="imLookup(\'' + tripId + '\')">Look up entry requirements</button>'
+          : '');
+  } else {
+    // Changed since the check?
+    const travelersNow = (passports || []).map(p => p.name + '|' + p.country).sort().join(';');
+    const travelersThen = (res.travelers || []).map(t => t.name + '|' + t.country).sort().join(';');
+    const stale = res.sig !== _imSig(stays) || (st.passportsLoaded && passports !== null && travelersNow !== travelersThen);
+    if (st.loading) {
+      html += '<div class="im-stale">Checking official sources again… this can take a minute or two.</div>';
+    } else if (stale) {
+      html += '<div class="im-stale">The itinerary or passports have changed since these were checked. ' +
+        '<button type="button" onclick="imLookup(\'' + tripId + '\')">Check again</button></div>';
+    }
+    const names = (res.travelers || []).map(t => t.name);
+    const nationalities = [...new Set((res.travelers || []).map(t => imCountryName(t.country)))];
+    if (names.length) {
+      html += '<div class="im-intro">For <b>' + escHtml(names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + '</b>' +
+        ' on ' + escHtml(nationalities.join(' and ')) + ' passports, in trip order. Each step links to the official site.</div>';
+    }
+    if (st.open === null) {
+      // Start with the first country that still has something to do open
+      const first = countries.find(c => _imRows(c, nTravelers).some(r => !checks[r.key]));
+      st.open = new Set(first ? [first.key] : []);
+    }
+    html += countries.map(c => _imCardHTML(tripId, c, checks, passports, st.open.has(c.key), nTravelers)).join('') || '<div class="im-empty">No countries to enter on this trip.</div>';
+    html += '<div class="im-src">Checked ' + imFmt(localISO(new Date(res.checkedAt || Date.now())), true) +
+      '. Rules change, so confirm on the official site before applying.' +
+      (st.loading || stale ? '' : ' <button type="button" onclick="imLookup(\'' + tripId + '\')">Check again</button>') + '</div>';
+  }
+  if (st.error) html += '<div class="im-err">' + escHtml(st.error) + '</div>';
+
+  body.innerHTML = html;
+  const sum = document.getElementById('logisum-immigration');
+  if (sum) sum.innerHTML = _imSummaryHTML(res, checks);
+  if (document.getElementById('imPassportList')) {
+    mountPassportList('imPassportList', st.path, () => _imReloadPassports(tripId));
+  }
+}
+
+const IM_EXT_ICON = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>';
+function _imCardHTML(tripId, c, checks, passports, open, nTravelers) {
+  const rows = _imRows(c, nTravelers);
+  const done = rows.filter(r => checks[r.key]).length;
+  const chk = passports ? _imPassportCheck(c, passports) : null;
+  const passportBad = !!(chk && chk.results.length && !chk.ok);
+  const left = rows.length - done;
+  const allDone = !left && !passportBad;
+  const pct = rows.length ? done / rows.length : (passportBad ? 0 : 1);
+  const C = 2 * Math.PI * 15;
+  const pillCls = c.status === 'visa_free' ? 'free' : (c.status === 'eta' || c.status === 'visa_on_arrival') ? 'form' : 'need';
+  const pillText = c.statusLabel || { visa_free: 'Visa-free', eta: 'ETA needed', evisa: 'e-Visa needed', visa_on_arrival: 'Visa on arrival', visa: 'Visa needed', mixed: 'Varies' }[c.status] || '';
+  const dates = (c.entryISO ? imFmt(c.entryISO) + (c.exitISO && c.exitISO !== c.entryISO ? ' – ' + imFmt(c.exitISO) : '') : '') +
+    (c.entryPoint ? ' · enter at ' + c.entryPoint : '');
+  const k = escAttr(c.key);
+
+  // Passport validity: checked from the saved expiry dates, not ticked by hand
+  let passportRow = '';
+  if (c.entryISO) {
+    const rule = (c.passport.monthsValid ? 'Must be valid ' + c.passport.monthsValid + ' months past ' + (c.passport.from === 'exit' ? 'leaving' : 'arrival') : 'Must be valid for the whole stay') +
+      (c.passport.blankPages ? ', with ' + c.passport.blankPages + ' blank page' + (c.passport.blankPages > 1 ? 's' : '') : '') + '.';
+    const need = chk ? chk.need : '';
+    const label = need ? 'Passports valid through ' + imFmt(need, true) : 'Passport validity';
+    const detail = chk && chk.results.length
+      ? chk.results.map(r => escHtml(r.p.name) + (r.ok ? ' ✓' : ' ✗') + ' ' + (r.p.expiry ? 'exp ' + imFmtMonthYear(r.p.expiry) : 'no expiry date')).join(' · ')
+      : '';
+    passportRow = '<div class="im-row auto' + (chk && chk.results.length ? (chk.ok ? ' on' : ' bad') : '') + '">' +
+      '<span class="im-box"></span><span class="im-row-t"><span class="im-row-l">' + label + '</span>' +
+      '<small' + (passportBad ? ' class="due"' : '') + '>' + escHtml(rule) + (c.passport.note ? ' ' + escHtml(c.passport.note) : '') + '</small>' +
+      (detail ? '<small>' + detail + '</small>' : '') + '</span></div>';
+  }
+
+  const itemRows = rows.map(r => {
+    const on = !!checks[r.key];
+    const url = /^https:\/\//.test(r.url || '') ? r.url : '';
+    return '<div class="im-row' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + on + '" tabindex="0" ' +
+      'onclick="if(event.target.closest(\'a\'))return;imToggle(\'' + tripId + '\', \'' + escAttr(r.key) + '\')">' +
+      '<span class="im-box"></span><span class="im-row-t"><span class="im-row-l">' + escHtml(r.label) + '</span>' +
+      (r.applyByISO && !on ? '<small class="due">' + (r.applyByISO < todayISO() ? 'Was due ' : 'Do by ') + imFmt(r.applyByISO) + '</small>' : '') +
+      (r.note ? '<small>' + escHtml(r.note) + '</small>' : '') +
+      (url ? '<a class="im-link" href="' + escAttr(url) + '" target="_blank" rel="noopener">' + escHtml(r.linkLabel || 'Official site') + ' ' + IM_EXT_ICON + '</a>' : '') +
+      '</span></div>';
+  }).join('');
+
+  const official = /^https:\/\//.test(c.officialUrl || '') ? c.officialUrl : '';
+  return '<div class="im-card' + (open ? ' open' : '') + (allDone ? ' done' : '') + '">' +
+    '<button type="button" class="im-head" aria-expanded="' + open + '" onclick="imCard(\'' + tripId + '\', \'' + k + '\')">' +
+      '<span class="im-ring"><svg width="34" height="34" aria-hidden="true"><circle class="bg" cx="17" cy="17" r="15"/><circle class="fg" cx="17" cy="17" r="15" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '"/></svg>' + imFlag(c.code) + '</span>' +
+      '<span class="im-t"><b>' + escHtml(c.name) + '</b><small>' + escHtml(dates) + '</small></span>' +
+      (pillText ? '<span class="im-pill ' + pillCls + '">' + escHtml(pillText) + '</span>' : '') +
+      '<svg class="im-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' +
+    '</button>' +
+    '<div class="im-body">' +
+      (c.summary ? '<div class="im-summary">' + escHtml(c.summary) + '</div>' : '') +
+      (c.facts && c.facts.length ? '<div class="im-facts">' + c.facts.map(f => '<div class="im-fact"><span>' + escHtml(f.label) + '</span><b>' + escHtml(f.value) + '</b></div>').join('') + '</div>' : '') +
+      passportRow + itemRows +
+      '<div class="im-foot"><span>' + (allDone ? 'All set ✓' : left ? left + ' left' : 'Check passports') + '</span>' +
+        (official ? '<a href="' + escAttr(official) + '" target="_blank" rel="noopener">Official travel advice ' + IM_EXT_ICON + '</a>' : '') + '</div>' +
+    '</div></div>';
+}
+
+window.imCard = function(tripId, key) {
+  const st = _imState[tripId];
+  if (!st) return;
+  st.open = st.open || new Set();
+  if (st.open.has(key)) st.open.delete(key); else st.open.add(key);
+  _imPaint(tripId);
+};
+window.imEditPassports = function(tripId, on) {
+  const st = _imState[tripId];
+  if (!st) return;
+  st.editing = on;
+  _ppEditing.imPassportList = undefined;
+  _imPaint(tripId);
+};
+window.imToggle = async function(tripId, key) {
+  const st = _imState[tripId];
+  if (!st || !canManageTrip(tripId)) return;
+  const checks = st.logistics.immigrationChecks = Object.assign({}, st.logistics.immigrationChecks);
+  const on = !checks[key];
+  if (on) checks[key] = true; else delete checks[key];
+  _imPaint(tripId);
+  const ref = window._ref(window._db, 'trips/' + tripId + '/logistics/immigrationChecks/' + key);
+  try { on ? await window._set(ref, true) : await window._remove(ref); }
+  catch (e) {
+    if (on) delete checks[key]; else checks[key] = true;
+    _imPaint(tripId);
+    showToast('Couldn’t save that: ' + e.message);
+  }
+};
+window.imLookup = async function(tripId) {
+  const st = _imState[tripId];
+  if (!st || st.loading) return;
+  st.loading = true;
+  st.error = '';
+  _imPaint(tripId);
+  try {
+    const stays = _imStays(allTrips[tripId] || {});
+    const r = await fetch(PUSH_WORKER_URL + '/immigration', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: await window._auth.currentUser.getIdToken(), tripId, stays, sig: _imSig(stays) }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'status ' + r.status);
+    st.logistics.immigration = data;
+    st.open = null;
+  } catch (e) {
+    st.error = e.message;
+  }
+  st.loading = false;
+  _imPaint(tripId);
+};
 
 // ── Build packing list HTML from stored data ──
 function buildPackingListHTML(tripId, packingList, avatarUrls) {
@@ -14205,6 +14733,9 @@ window.toggleAdminSection = function(sectionId) {
   }
   if (sectionId === 'notifySection' && opening) {
     loadNotifySettings();
+  }
+  if (sectionId === 'passportSection' && opening) {
+    renderPassportSettings();
   }
   if (sectionId === 'placeCheckSection' && opening) {
     renderPlaceCheck();

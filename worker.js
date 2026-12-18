@@ -200,6 +200,12 @@ export default {
       catch (e) { return jsonResponse({ error: 'Couldn’t update guests: ' + e.message }, 500); }
     }
 
+    // Logistics → Immigration: entry requirements for each country on a trip
+    if (url.pathname === '/immigration') {
+      try { return await handleImmigration(env, body); }
+      catch (e) { return jsonResponse({ error: 'Couldn’t look up entry requirements: ' + e.message }, 500); }
+    }
+
     // AI proxy (unchanged)
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -1077,6 +1083,7 @@ const WORKER_ROUTES = [
   '/trip-guests/list',
   '/trip-guests/add',
   '/trip-guests/remove',
+  '/immigration',
   '/wine-widget/enable',
   '/wine-widget/disable',
   '/wine-widget/data',
@@ -3889,4 +3896,201 @@ function memPick(trips, todayISO) {
     photos: x.photos.slice(0, MEM_MAX_PHOTOS),
     quote: x.quote || null,
   };
+}
+
+// ── Logistics → Immigration ───────────────────────────────────────────────────
+// POST /immigration { idToken, tripId, stays: [{ place, region, from, to }], sig }
+// Asks Claude, with web search, what the trip's travelers need to enter each
+// country on it, saves the answer at trips/{tripId}/logistics/immigration and
+// returns it. The travelers are the trip owner's saved passports: a shared
+// (family) trip — no ownerId, or an admin owner — uses passports/family; a
+// 'user' account's own trip uses passports/users/{ownerKey}. Only the names and
+// passport countries go to Claude; expiry dates stay in the app, which checks
+// them against each country's passport-validity rule itself.
+const IMMIGRATION_MODEL = 'claude-opus-5-5';
+const IM_STATUSES = ['visa_free', 'eta', 'evisa', 'visa_on_arrival', 'visa', 'mixed'];
+
+async function handleImmigration(env, body) {
+  if (!env.ANTHROPIC_KEY) return jsonResponse({ error: 'ANTHROPIC_KEY not configured' }, 500);
+  let who;
+  try { who = await verifyFirebaseIdToken(env, body.idToken); }
+  catch (e) { return jsonResponse({ error: 'Not signed in: ' + e.message }, 401); }
+  const tripId = String(body.tripId || '');
+  if (!FB_KEY_RE.test(tripId)) return jsonResponse({ error: 'Bad tripId' }, 400);
+
+  const [caller, ownerId, name] = await Promise.all([
+    fbGet(env, 'access/' + who.emailKey), fbGet(env, 'trips/' + tripId + '/ownerId'), fbGet(env, 'trips/' + tripId + '/name'),
+  ]);
+  if (!caller) return jsonResponse({ error: 'No access' }, 403);
+  if (!name && !ownerId) return jsonResponse({ error: 'Trip not found' }, 404);
+  // Same rule as the app's Logistics tab: admins, or a user who owns or was granted the trip
+  if (caller.role !== 'admin') {
+    const owns = String(ownerId || '').toLowerCase() === who.email;
+    const granted = !!(caller.trips && caller.trips[tripId]);
+    if (caller.role !== 'user' || !(owns || granted)) return jsonResponse({ error: 'You can’t manage this trip' }, 403);
+    const policy = await fbGet(env, 'config/rolePolicies/' + (caller.policy || 'user')).catch(() => null);
+    if (policy && policy.perms && policy.perms.logistics === false) return jsonResponse({ error: 'Logistics is turned off for your account' }, 403);
+  }
+
+  // Whose passports: the family's, or the owning user's own
+  const ownerKey = ownerId ? String(ownerId).toLowerCase().replace(/\./g, ',') : '';
+  const ownerRole = ownerKey && FB_KEY_RE.test(ownerKey) ? ((await fbGet(env, 'access/' + ownerKey + '/role')) || '') : '';
+  const passportPath = (!ownerKey || ownerRole === 'admin') ? 'passports/family' : 'passports/users/' + ownerKey;
+  const travelers = Object.values((await fbGet(env, passportPath)) || {})
+    .filter(p => p && p.name && /^[A-Z]{2}$/.test(String(p.country || '')))
+    .map(p => ({ name: String(p.name).slice(0, 40), country: String(p.country) }));
+  if (!travelers.length) return jsonResponse({ error: 'Add a passport first' }, 400);
+
+  const stays = (Array.isArray(body.stays) ? body.stays : []).slice(0, 80)
+    .filter(s => s && s.place && /^\d{4}-\d{2}-\d{2}$/.test(s.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(s.to || ''))
+    .map(s => ({ place: String(s.place).slice(0, 80), region: String(s.region || '').slice(0, 80), from: s.from, to: s.to }));
+  if (!stays.length) return jsonResponse({ error: 'This trip has no dated places yet' }, 400);
+
+  const countries = await askImmigration(env, travelers, stays);
+  const result = {
+    checkedAt: Date.now(),
+    sig: String(body.sig || '').slice(0, 2000),
+    travelers: travelers.map(t => ({ name: t.name, country: t.country })),
+    countries,
+  };
+  await fbWrite(env, 'PUT', 'trips/' + tripId + '/logistics/immigration', result);
+  return jsonResponse(result);
+}
+
+async function askImmigration(env, travelers, stays) {
+  const today = new Date().toISOString().slice(0, 10);
+  const system = [
+    'You research entry requirements for international travelers. Today is ' + today + '.',
+    'Use web search to check each destination against official sources: the destination government\'s immigration or e-visa site, and the travel advisory page of the travelers\' own government (for US passports, travel.state.gov). Rules change, so search rather than rely on memory.',
+    'Reply with ONLY a JSON object, no prose and no code fences, in exactly this shape:',
+    '{"countries":[{"code":"VN","name":"Vietnam","entryISO":"YYYY-MM-DD","exitISO":"YYYY-MM-DD","entryPoint":"Hanoi","status":"evisa","statusLabel":"e-Visa needed","summary":"...","facts":[{"label":"Stay allowed","value":"Up to 90 days"}],"passport":{"monthsValid":6,"from":"entry","blankPages":2,"note":""},"items":[{"id":"evisa","label":"Apply for Vietnam e-Visa","note":"...","url":"https://evisa.gov.vn/","linkLabel":"Apply at evisa.gov.vn","applyByISO":"YYYY-MM-DD","perTraveler":true,"travelers":["Erik"]}],"officialUrl":"https://..."}]}',
+    'Rules:',
+    '- One entry per country the trip enters, in trip order, using the stays given. A country entered twice gets one entry per visit. Skip a country when every traveler holds that country\'s passport.',
+    '- code is the ISO 3166-1 alpha-2 code. entryISO/exitISO come from the stays. entryPoint is the first city there.',
+    '- status: visa_free, eta (an electronic travel authorization such as ESTA, ETIAS, UK ETA, K-ETA), evisa, visa_on_arrival, visa (embassy visa), or mixed when travelers with different passports need different things. statusLabel is 2-4 words, e.g. "Visa-free", "ETA needed", "e-Visa needed", "Visa on arrival", "Visa + arrival form".',
+    '- summary: one plain sentence on what these travelers need.',
+    '- facts: 2-4 short label/value pairs, e.g. Stay allowed, Visa, Fee, Processing.',
+    '- passport: the passport-validity rule. monthsValid is how many months the passport must stay valid past "entry" or "exit" (0 if it need only last the stay). blankPages is the number of blank pages required, 0 if none. Do NOT add a passport-validity item to items; the app checks it.',
+    '- items: every step to take before or on arrival, in the order to do them: visas, e-visas, travel authorizations, arrival cards and online forms, health declarations, proof such as onward tickets only when officially required. Leave out general advice.',
+    '- id: a short stable slug for the step, e.g. "evisa", "eta", "arrival-card", "visit-japan-web".',
+    '- perTraveler true when each traveler must apply separately (visas, e-visas, ETAs); false when one action covers everyone. travelers lists the traveler names the step applies to.',
+    '- url: ONLY the official government page where the step is done (the e-visa portal, the arrival-card site). Never a third-party agency or look-alike site; if a scam look-alike is common, say so in note. "" when there is no online step. linkLabel is short, e.g. "Apply at evisa.gov.vn".',
+    '- applyByISO: the latest sensible date to start, from the official processing time plus a margin, counted back from entryISO. "" when there is no deadline.',
+    '- note: one short sentence with the fee, timing or a practical tip. "" if nothing useful.',
+    '- officialUrl: the travelers\' own government\'s advisory page for that country.',
+    '- If the travelers need nothing at all (e.g. visa-free with no forms), items is [].',
+  ].join('\n');
+  const user = 'Travelers (name: passport country):\n' +
+    travelers.map(t => '- ' + t.name + ': ' + t.country).join('\n') +
+    '\n\nStays, in order (place, region, dates):\n' +
+    stays.map(s => '- ' + s.place + (s.region ? ' (' + s.region + ')' : '') + ': ' + s.from + ' to ' + s.to).join('\n');
+
+  const messages = [{ role: 'user', content: user }];
+  let container = null, data = null;
+  // Web search runs a server-side loop that can pause; resume it a few times
+  for (let i = 0; i < 4; i++) {
+    const req = {
+      model: IMMIGRATION_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: 'medium' },
+      fallbacks: 'default',
+      system,
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 15 }],
+      messages,
+    };
+    if (container) req.container = container;
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': env.ANTHROPIC_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'server-side-fallback-2026-07-01',
+      },
+      body: JSON.stringify(req),
+    });
+    data = await r.json();
+    if (!r.ok) throw new Error((data && data.error && data.error.message) || ('Anthropic status ' + r.status));
+    if (data.container && data.container.id) container = data.container.id;
+    if (data.stop_reason !== 'pause_turn') break;
+    messages.push({ role: 'assistant', content: data.content });
+  }
+  if (data.stop_reason === 'pause_turn') throw new Error('the search took too long; try again');
+  if (data.stop_reason === 'refusal') throw new Error('the request was declined');
+
+  // The answer is the text after the last search; earlier text is narration
+  const blocks = data.content || [];
+  let lastTool = -1;
+  blocks.forEach((b, i) => { if (b.type !== 'text' && b.type !== 'thinking') lastTool = i; });
+  const out = blocks.slice(lastTool + 1).filter(b => b.type === 'text').map(b => b.text).join('')
+    .replace(/```json|```/g, '').trim();
+  const start = out.indexOf('{');
+  const end = out.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('no answer came back');
+  const j = JSON.parse(out.slice(start, end + 1));
+  return imCleanCountries(j.countries);
+}
+
+// Keep only well-formed fields, and only links on official sites
+function imCleanCountries(list) {
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n || 300);
+  const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  const seen = {};
+  return (Array.isArray(list) ? list : []).slice(0, 30).filter(c => c && /^[A-Za-z]{2}$/.test(String(c.code || ''))).map(c => {
+    const code = String(c.code).toUpperCase();
+    const n = seen[code] = (seen[code] || 0) + 1;
+    const p = c.passport || {};
+    const itemIds = {};
+    return {
+      key: n > 1 ? code + n : code,
+      code,
+      name: str(c.name, 60) || code,
+      entryISO: iso(c.entryISO),
+      exitISO: iso(c.exitISO),
+      entryPoint: str(c.entryPoint, 60),
+      status: IM_STATUSES.includes(c.status) ? c.status : 'visa',
+      statusLabel: str(c.statusLabel, 40),
+      summary: str(c.summary, 300),
+      facts: (Array.isArray(c.facts) ? c.facts : []).slice(0, 4)
+        .filter(f => f && f.label && f.value).map(f => ({ label: str(f.label, 30), value: str(f.value, 60) })),
+      passport: {
+        monthsValid: Math.max(0, Math.min(12, parseInt(p.monthsValid, 10) || 0)),
+        from: p.from === 'exit' ? 'exit' : 'entry',
+        blankPages: Math.max(0, Math.min(8, parseInt(p.blankPages, 10) || 0)),
+        note: str(p.note, 200),
+      },
+      items: (Array.isArray(c.items) ? c.items : []).slice(0, 12).filter(it => it && it.label).map((it, i) => {
+        let id = str(it.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'step' + (i + 1);
+        while (itemIds[id]) id += '-' + (i + 1);
+        itemIds[id] = true;
+        const url = imOfficialUrl(it.url);
+        return {
+          id,
+          label: str(it.label, 120),
+          note: str(it.note, 300),
+          url,
+          linkLabel: url ? (str(it.linkLabel, 50) || new URL(url).hostname) : '',
+          applyByISO: iso(it.applyByISO),
+          perTraveler: !!it.perTraveler,
+          travelers: (Array.isArray(it.travelers) ? it.travelers : []).slice(0, 12).map(t => str(t, 40)).filter(Boolean),
+        };
+      }),
+      officialUrl: imOfficialUrl(c.officialUrl),
+    };
+  });
+}
+
+// An https link on a government site (a gov/govt/go/gouv/gob/gc label, e.g.
+// evisa.gov.vn, vjw.digital.go.jp, travel.state.gov) or a few official portals
+// that aren't — anything else is dropped rather than risk a look-alike visa site.
+const IM_OFFICIAL_HOSTS = ['europa.eu', 'canada.ca', 'vfsglobal.com', 'vfsevisa.com', 'tlscontact.com'];
+function imOfficialUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '')); } catch (e) { return ''; }
+  if (u.protocol !== 'https:') return '';
+  const host = u.hostname.toLowerCase();
+  const labels = host.split('.');
+  const gov = labels.slice(0, -1).some(l => ['gov', 'govt', 'go', 'gouv', 'gob', 'gc'].includes(l)) || labels[labels.length - 1] === 'gov';
+  const listed = IM_OFFICIAL_HOSTS.some(h => host === h || host.endsWith('.' + h));
+  return gov || listed ? u.toString() : '';
 }
