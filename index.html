@@ -12535,7 +12535,11 @@ function _imPassportCheck(c, passports) {
 
 const _imState = {}; // tripId → { logistics, path, passports, open, loading, error, editing }
 async function renderImmigration(tripId, logistics) {
-  const st = _imState[tripId] = Object.assign(_imState[tripId] || { open: null }, { logistics: logistics || {} });
+  const prev = _imState[tripId];
+  const prevAt = prev && prev.logistics.immigration ? prev.logistics.immigration.checkedAt : 0;
+  const st = _imState[tripId] = Object.assign(prev || { open: null }, { logistics: logistics || {} });
+  // A newer saved result replaces any earlier failure message
+  if (st.error && logistics && logistics.immigration && logistics.immigration.checkedAt > prevAt) st.error = '';
   _imPaint(tripId);
   st.path = await tripPassportPath(tripId);
   st.passports = await loadPassports(st.path);
@@ -12591,7 +12595,7 @@ function _imPaint(tripId) {
   const canLookUp = passports === null || (passports || []).length > 0;
   if (!countries) {
     html += st.loading
-      ? '<div class="im-empty">Checking official sources for each country… this can take a minute or two.</div>'
+      ? '<div class="im-empty">Checking official sources for each country… this can take a few minutes. Keep the app open until it’s done.</div>'
       : (canLookUp && st.passportsLoaded
           ? '<div class="im-empty">Look up what everyone needs to enter each country on this trip, with links to apply.</div>' +
             '<button type="button" class="form-btn" onclick="imLookup(\'' + tripId + '\')">Look up entry requirements</button>'
@@ -12602,7 +12606,7 @@ function _imPaint(tripId) {
     const travelersThen = (res.travelers || []).map(t => t.name + '|' + t.country).sort().join(';');
     const stale = res.sig !== _imSig(stays) || (st.passportsLoaded && passports !== null && travelersNow !== travelersThen);
     if (st.loading) {
-      html += '<div class="im-stale">Checking official sources again… this can take a minute or two.</div>';
+      html += '<div class="im-stale">Checking official sources again… this can take a few minutes. Keep the app open until it’s done.</div>';
     } else if (stale) {
       html += '<div class="im-stale">The itinerary or passports have changed since these were checked. ' +
         '<button type="button" onclick="imLookup(\'' + tripId + '\')">Check again</button></div>';
@@ -12729,22 +12733,49 @@ window.imLookup = async function(tripId) {
   st.loading = true;
   st.error = '';
   _imPaint(tripId);
+  const before = (st.logistics.immigration || {}).checkedAt || 0;
   try {
     const stays = _imStays(allTrips[tripId] || {});
     const r = await fetch(PUSH_WORKER_URL + '/immigration', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken: await window._auth.currentUser.getIdToken(), tripId, stays, sig: _imSig(stays) }),
     });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || 'status ' + r.status);
+    // The Worker streams keep-alive spaces before the JSON, and reports a
+    // failure as { error } once it has started answering
+    const text = await r.text();
+    let data = {};
+    try { data = JSON.parse(text.trim() || '{}'); } catch (e) { /* treated as an error below */ }
+    if (!r.ok || data.error || !Array.isArray(data.countries)) {
+      throw Object.assign(new Error(data.error || 'status ' + r.status), { fromServer: true });
+    }
     st.logistics.immigration = data;
     st.open = null;
   } catch (e) {
-    st.error = e.message;
+    if (e.fromServer) {
+      st.error = e.message;
+    } else {
+      // The connection dropped (the phone slept, or the network changed). The
+      // Worker may still finish and save, so wait for the saved result.
+      const saved = await _imWaitForResult(tripId, before, 4 * 60 * 1000);
+      if (saved) { st.logistics.immigration = saved; st.open = null; }
+      else st.error = 'The connection dropped before the check finished. Try again, and keep the app open until it’s done.';
+    }
   }
   st.loading = false;
   _imPaint(tripId);
 };
+// Polls the trip for an immigration result newer than `after`; null if none comes
+async function _imWaitForResult(tripId, after, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    await new Promise(r => setTimeout(r, 8000));
+    try {
+      const v = (await window._get(window._ref(window._db, 'trips/' + tripId + '/logistics/immigration'))).val();
+      if (v && (v.checkedAt || 0) > after && Array.isArray(v.countries)) return v;
+    } catch (e) { /* keep waiting */ }
+  }
+  return null;
+}
 
 // ── Build packing list HTML from stored data ──
 function buildPackingListHTML(tripId, packingList, avatarUrls) {

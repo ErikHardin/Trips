@@ -1,5 +1,5 @@
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: {
         'Access-Control-Allow-Origin': '*',
@@ -202,7 +202,7 @@ export default {
 
     // Logistics → Immigration: entry requirements for each country on a trip
     if (url.pathname === '/immigration') {
-      try { return await handleImmigration(env, body); }
+      try { return await handleImmigration(env, body, ctx); }
       catch (e) { return jsonResponse({ error: 'Couldn’t look up entry requirements: ' + e.message }, 500); }
     }
 
@@ -3910,7 +3910,7 @@ function memPick(trips, todayISO) {
 const IMMIGRATION_MODEL = 'claude-opus-5-5';
 const IM_STATUSES = ['visa_free', 'eta', 'evisa', 'visa_on_arrival', 'visa', 'mixed'];
 
-async function handleImmigration(env, body) {
+async function handleImmigration(env, body, ctx) {
   if (!env.ANTHROPIC_KEY) return jsonResponse({ error: 'ANTHROPIC_KEY not configured' }, 500);
   let who;
   try { who = await verifyFirebaseIdToken(env, body.idToken); }
@@ -3946,15 +3946,35 @@ async function handleImmigration(env, body) {
     .map(s => ({ place: String(s.place).slice(0, 80), region: String(s.region || '').slice(0, 80), from: s.from, to: s.to }));
   if (!stays.length) return jsonResponse({ error: 'This trip has no dated places yet' }, 400);
 
-  const countries = await askImmigration(env, travelers, stays);
-  const result = {
-    checkedAt: Date.now(),
-    sig: String(body.sig || '').slice(0, 2000),
-    travelers: travelers.map(t => ({ name: t.name, country: t.country })),
-    countries,
-  };
-  await fbWrite(env, 'PUT', 'trips/' + tripId + '/logistics/immigration', result);
-  return jsonResponse(result);
+  // The lookup can take a few minutes. Phones drop a request that has been
+  // silent for about a minute, so the answer is streamed: a space every 10
+  // seconds while Claude searches, then the JSON (an error is {"error": ...},
+  // since the 200 status has gone out by then). waitUntil keeps the job alive
+  // a little longer if the app does disconnect; the app then watches the trip
+  // for the saved result.
+  const job = (async () => {
+    const countries = await askImmigration(env, travelers, stays);
+    const result = {
+      checkedAt: Date.now(),
+      sig: String(body.sig || '').slice(0, 2000),
+      travelers: travelers.map(t => ({ name: t.name, country: t.country })),
+      countries,
+    };
+    await fbWrite(env, 'PUT', 'trips/' + tripId + '/logistics/immigration', result);
+    return result;
+  })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(job.catch(() => {}));
+
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const enc = new TextEncoder();
+  const beat = setInterval(() => { writer.write(enc.encode(' ')).catch(() => {}); }, 10000);
+  job.then(result => JSON.stringify(result), e => JSON.stringify({ error: 'Couldn’t look up entry requirements: ' + e.message }))
+    .then(async text => {
+      clearInterval(beat);
+      try { await writer.write(enc.encode(text)); await writer.close(); } catch (e) { /* app went away */ }
+    });
+  return new Response(readable, { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
 }
 
 async function askImmigration(env, travelers, stays) {
