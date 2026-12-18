@@ -12624,7 +12624,7 @@ function _imPaint(tripId) {
     }
     html += countries.map(c => _imCardHTML(tripId, c, checks, passports, st.open.has(c.key), nTravelers)).join('') || '<div class="im-empty">No countries to enter on this trip.</div>';
     html += '<div class="im-src">Checked ' + imFmt(localISO(new Date(res.checkedAt || Date.now())), true) +
-      '. Rules change, so confirm on the official site before applying.' +
+      '.' +
       (st.loading || stale ? '' : ' <button type="button" onclick="imLookup(\'' + tripId + '\')">Check again</button>') + '</div>';
   }
   if (st.error) html += '<div class="im-err">' + escHtml(st.error) + '</div>';
