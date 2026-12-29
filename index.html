@@ -672,6 +672,29 @@ body {
 .im-stale button { font-family: inherit; font-size: 12px; color: var(--terracotta); background: none; border: none; padding: 0; cursor: pointer; font-weight: 500; }
 .im-empty { font-size: 12.5px; color: var(--muted); line-height: 1.45; text-align: center; padding: 6px 4px 10px; }
 .im-err { font-size: 12px; color: var(--terracotta); text-align: center; margin: 8px 0 0; }
+/* Logistics → Recommendations */
+.rec-tastes { display: flex; align-items: center; gap: 10px; background: var(--warm-white); border: 1px solid var(--border); border-radius: 14px; padding: 2px 5px 2px 13px; margin-bottom: 10px; font-size: 13px; line-height: 1.4; }
+.rec-tastes > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rec-tastes em { font-style: normal; color: var(--muted); }
+.rec-tastes button { font-family: inherit; font-size: 12.5px; color: var(--terracotta); background: none; border: none; min-height: 44px; padding: 0 9px; cursor: pointer; }
+.rec-label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+.rec-flag { width: 28px; flex-shrink: 0; text-align: center; font-size: 20px; }
+.rec-timing { background: var(--gold-light); padding: 10px 14px; font-size: 12.5px; line-height: 1.45; color: var(--ink); }
+.rec-group { font-size: 10.5px; font-weight: 500; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); padding: 13px 14px 1px; }
+.rec-item { padding: 9px 8px 9px 14px; }
+.rec-item-main { display: flex; align-items: center; gap: 8px; }
+.rec-item-t { flex: 1; min-width: 0; }
+.rec-item-t b { font-size: 13.5px; font-weight: 500; color: var(--ink); margin-right: 5px; }
+.rec-item-t small { display: block; font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.rec-top { display: inline-block; font-size: 11px; background: var(--terracotta-light); color: var(--terracotta); border-radius: 999px; padding: 2px 8px; }
+.rec-btn { font-family: inherit; background: none; border: none; min-height: 44px; padding: 0 6px; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rec-btn span { display: block; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--terracotta); border: 1px solid color-mix(in srgb, var(--terracotta) 40%, transparent); border-radius: 999px; padding: 4px 10px; }
+.rec-btn.on span { background: var(--sage-light); border-color: var(--sage-light); color: var(--sage-dark); }
+.rec-btn:disabled { opacity: 0.5; }
+.rec-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 6px 2px 0; }
+.rec-days button { font-family: inherit; min-height: 46px; border: 1px solid var(--sand-dark); border-radius: 10px; background: var(--cream); color: var(--ink); font-size: 12.5px; font-weight: 500; line-height: 1.25; padding: 4px 2px; cursor: pointer; }
+.rec-days button span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.rec-skipped { border-top: 1px solid var(--border); padding: 9px 14px; margin-top: 5px; font-size: 11.5px; color: var(--muted); }
 /* Passport list (Settings and the Immigration travelers box) */
 .pp-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .pp-row:first-child { border-top: none; }
@@ -12415,6 +12438,7 @@ async function _renderLogisticsInner(tripId, panel) {
   const _cfPrevBody = (document.getElementById('cfBody') || {}).innerHTML || '';
   const imStays = _imStays(_trip);
   const _imPrevBody = (document.getElementById('imBody') || {}).innerHTML || '';
+  const _recPrevBody = (document.getElementById('recBody') || {}).innerHTML || '';
   panel.innerHTML =
     '<div class="logi-toolbar"><button type="button" id="logiAllBtn" onclick="toggleAllLogiSections()"></button></div>' +
 
@@ -12429,6 +12453,10 @@ async function _renderLogisticsInner(tripId, panel) {
       _imSummaryHTML(logistics.immigration, logistics.immigrationChecks),
       '<div class="im-wrap" id="imBody">' + _imPrevBody + '</div>') : '') +
 
+    (imStays.length ? _logiSection(tripId, 'recommendations', 'Recommendations',
+      escHtml(_recSummary(_trip, logistics.recommendations)),
+      '<div class="im-wrap" id="recBody">' + _recPrevBody + '</div>') : '') +
+
     (legs.length ? _logiSection(tripId, 'cities', 'Getting between cities',
       escHtml(_cfSummary(_trip, legs, logistics.cityFlights)),
       '<div class="cf-wrap" id="cfBody">' + _cfPrevBody + '</div>') : '') +
@@ -12440,7 +12468,7 @@ async function _renderLogisticsInner(tripId, panel) {
     '<div style="height:32px;"></div>';
   _syncLogiAllBtn();
   if (legs.length) renderCityFlights(tripId, legs, logistics.cityFlights);
-  if (imStays.length) renderImmigration(tripId, logistics);
+  if (imStays.length) { renderImmigration(tripId, logistics); renderRecommendations(tripId, logistics); }
 }
 
 // ════════════════════════════════════════
@@ -12884,7 +12912,7 @@ window.imLookup = async function(tripId) {
     } else {
       // The connection dropped (the phone slept, or the network changed). The
       // Worker may still finish and save, so wait for the saved result.
-      const saved = await _imWaitForResult(tripId, before, 4 * 60 * 1000);
+      const saved = await _logiWaitForResult(tripId, 'immigration', 'countries', before, 4 * 60 * 1000);
       if (saved) { st.logistics.immigration = saved; st.open = null; }
       else st.error = 'The connection dropped before the check finished. Try again, and keep the app open until it’s done.';
     }
@@ -12892,18 +12920,312 @@ window.imLookup = async function(tripId) {
   st.loading = false;
   _imPaint(tripId);
 };
-// Polls the trip for an immigration result newer than `after`; null if none comes
-async function _imWaitForResult(tripId, after, ms) {
+// Polls the trip for a saved lookup (logistics/{key}) newer than `after`; null if none comes
+async function _logiWaitForResult(tripId, key, listKey, after, ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     await new Promise(r => setTimeout(r, 8000));
     try {
-      const v = (await window._get(window._ref(window._db, 'trips/' + tripId + '/logistics/immigration'))).val();
-      if (v && (v.checkedAt || 0) > after && Array.isArray(v.countries)) return v;
+      const v = (await window._get(window._ref(window._db, 'trips/' + tripId + '/logistics/' + key))).val();
+      if (v && (v.checkedAt || 0) > after && Array.isArray(v[listKey])) return v;
     } catch (e) { /* keep waiting */ }
   }
   return null;
 }
+
+// ════════════════════════════════════════
+//  LOGISTICS → RECOMMENDATIONS
+// ════════════════════════════════════════
+// Things to do and places to eat at each stop, from the Worker
+// (/recommendations), which asks Claude with web search and saves the answer at
+// trips/{id}/logistics/recommendations. The tastes line is
+// trips/{id}/logistics/recommendTastes. "Added" isn't stored: it's read from the
+// itinerary, so deleting or moving the activity there shows here too.
+const _recState = {}; // tripId → { logistics, open:Set, picking, loading, error, editing, draft, busy }
+
+// Same id for the same place each time, used as the activity's key
+function _recId(stop, item) {
+  const s = _cfNorm(stop.place) + '|' + stop.from + '|' + item.name;
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return 'rec' + h.toString(36);
+}
+const _recStopKey = s => _cfNorm(s.place) + '_' + s.from;
+function _recFindAct(acts, id, name) {
+  const i = acts.findIndex(a => a && a.key === id);
+  return i >= 0 ? i : acts.findIndex(a => a && _cfNorm(a.text || a) === _cfNorm(name) && _cfNorm(name));
+}
+// Where a recommendation sits on the itinerary: { dayId, iso }, or null
+function _recOnDay(trip, stop, item) {
+  const id = _recId(stop, item);
+  for (const [dayId, day, iso] of _tripDayEntries(trip)) {
+    if (_recFindAct(_actList(day), id, item.name) >= 0) return { dayId, iso };
+  }
+  return null;
+}
+function _recStopDays(trip, stop) {
+  return _tripDayEntries(trip).filter(([, day, iso]) => iso && iso >= stop.from && iso <= stop.to && _cfNorm(_cfPlace(day)) === _cfNorm(stop.place));
+}
+function _recSummary(trip, res) {
+  if (!res || !Array.isArray(res.stops)) return 'Not looked up yet';
+  let added = 0;
+  res.stops.forEach(s => (s.todo || []).concat(s.eat || []).forEach(it => { if (_recOnDay(trip, s, it)) added++; }));
+  return res.stops.length + (res.stops.length === 1 ? ' stop' : ' stops') + ' · ' + (added ? added + ' on your itinerary' : 'none added yet');
+}
+
+function renderRecommendations(tripId, logistics) {
+  const prev = _recState[tripId];
+  const prevAt = prev && prev.logistics.recommendations ? prev.logistics.recommendations.checkedAt : 0;
+  const st = _recState[tripId] = Object.assign(prev || { open: null }, { logistics: logistics || {} });
+  const res = st.logistics.recommendations;
+  if (st.error && res && res.checkedAt > prevAt) st.error = '';
+  _recPaint(tripId);
+}
+
+function _recPaint(tripId) {
+  const body = document.getElementById('recBody');
+  const st = _recState[tripId];
+  if (!body || !st || currentTripId !== tripId) return;
+  const trip = allTrips[tripId] || {};
+  const res = st.logistics.recommendations;
+  const stops = res && Array.isArray(res.stops) ? res.stops : null;
+  const tastes = st.logistics.recommendTastes || '';
+  const input = '<label class="rec-label" for="recTastes">Your tastes (optional)</label>' +
+    '<input id="recTastes" class="form-input" type="text" maxlength="200" placeholder="Food and wine, no long hikes" value="' + escAttr(st.draft != null ? st.draft : tastes) + '" oninput="recDraft(\'' + tripId + '\', this.value)">';
+  let html = '';
+
+  if (!stops) {
+    html += st.loading
+      ? '<div class="im-empty">Finding things to do for your dates… this can take a few minutes. Keep the app open until it’s done.</div>'
+      : '<div class="im-intro">Things to do and places to eat at each stop, picked for your dates.</div>' + input +
+        '<button type="button" class="form-btn" onclick="recLookup(\'' + tripId + '\')">Get recommendations</button>';
+  } else {
+    const stale = res.sig !== _imSig(_imStays(trip)) ? 'The itinerary has changed since these were picked. '
+      : (res.tastes || '') !== tastes ? 'Your tastes have changed since these were picked. ' : '';
+    if (st.loading) {
+      html += '<div class="im-stale">Finding new recommendations… this can take a few minutes. Keep the app open until it’s done.</div>';
+    } else if (st.editing) {
+      html += input + '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
+        '<button type="button" class="form-btn secondary" onclick="recEditTastes(\'' + tripId + '\', false)">Cancel</button>' +
+        '<button type="button" class="form-btn" onclick="recSaveTastes(\'' + tripId + '\')">Save</button></div>';
+    } else {
+      html += '<div class="rec-tastes"><span><em>Your tastes:</em> ' + (tastes ? escHtml(tastes) : 'none yet') + '</span>' +
+        '<button type="button" onclick="recEditTastes(\'' + tripId + '\', true)">' + (tastes ? 'Edit' : 'Add') + '</button></div>';
+      if (stale) html += '<div class="im-stale">' + stale + '<button type="button" onclick="recLookup(\'' + tripId + '\')">Refresh</button></div>';
+    }
+    if (st.open === null) st.open = new Set(stops.length ? [_recStopKey(stops[0])] : []);
+    html += stops.map((s, i) => _recStopHTML(tripId, trip, st, s, i)).join('');
+    html += '<div class="im-src">Updated ' + imFmt(localISO(new Date(res.checkedAt || Date.now())), true) + '.' +
+      (st.loading || st.editing || stale ? '' : ' <button type="button" onclick="recLookup(\'' + tripId + '\')">Refresh</button>') + '</div>';
+  }
+  if (st.error) html += '<div class="im-err">' + escHtml(st.error) + '</div>';
+
+  // Keep the cursor in the tastes box if a data update redraws the section mid-typing
+  const act = document.activeElement;
+  const pos = act && act.id === 'recTastes' ? act.selectionStart : null;
+  body.innerHTML = html;
+  if (pos !== null) {
+    const el = document.getElementById('recTastes');
+    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  }
+  const sum = document.getElementById('logisum-recommendations');
+  if (sum) sum.textContent = _recSummary(trip, res);
+}
+
+function _recStopHTML(tripId, trip, st, s, si) {
+  const key = _recStopKey(s);
+  const open = st.open.has(key);
+  const days = _recStopDays(trip, s);
+  const canAdd = can('editItinerary') && canManageTrip(tripId);
+  const row = (it, group, ii) => {
+    const id = _recId(s, it);
+    const on = _recOnDay(trip, s, it);
+    const args = '\'' + tripId + '\', ' + si + ', \'' + group + '\', ' + ii;
+    const busy = st.busy === id ? ' disabled' : '';
+    const picking = !on && st.picking === id;
+    let btn = '';
+    if (on) {
+      const label = '<span>✓ ' + escHtml(imFmt(on.iso) || 'Added') + '</span>';
+      btn = canAdd ? '<button type="button" class="rec-btn on"' + busy + ' aria-label="Remove ' + escAttr(it.name) + ' from the itinerary" onclick="recRemove(' + args + ')">' + label + '</button>'
+        : '<div class="rec-btn on" style="display:flex;align-items:center;cursor:default;">' + label + '</div>';
+    } else if (canAdd && days.length) {
+      btn = '<button type="button" class="rec-btn"' + busy + ' aria-expanded="' + picking + '" aria-label="Add ' + escAttr(it.name) + ' to a day" onclick="recPick(' + args + ')"><span>Add to day</span></button>';
+    }
+    return '<div class="rec-item"><div class="rec-item-main"><div class="rec-item-t"><b>' + escHtml(it.name) + '</b>' +
+      (it.top ? '<span class="rec-top">Top pick</span>' : '') +
+      (it.why ? '<small>' + escHtml(it.why) + '</small>' : '') + '</div>' + btn + '</div>' +
+      (picking ? '<div class="rec-days">' + days.map(([dayId, , iso]) =>
+        '<button type="button"' + busy + ' onclick="recAdd(' + args + ', \'' + escAttr(dayId) + '\')"><span>' +
+          isoToDate(iso).toLocaleDateString('en-US', { weekday: 'short' }) + '</span>' + imFmt(iso) + '</button>').join('') + '</div>' : '') +
+      '</div>';
+  };
+  const group = (label, list, g) => (list && list.length)
+    ? '<div class="rec-group">' + label + '</div>' + list.map((it, ii) => row(it, g, ii)).join('') : '';
+  return '<div class="im-card' + (open ? ' open' : '') + '">' +
+    '<button type="button" class="im-head" aria-expanded="' + open + '" onclick="recStop(\'' + tripId + '\', ' + si + ')">' +
+      '<span class="rec-flag" aria-hidden="true">' + (imFlag(s.country) || '📍') + '</span>' +
+      '<span class="im-t"><b>' + escHtml(s.place) + '</b><small>' + imFmt(s.from) + (s.to !== s.from ? ' – ' + imFmt(s.to) : '') + '</small></span>' +
+      '<svg class="im-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' +
+    '</button><div class="im-body">' +
+      (s.timing ? '<div class="rec-timing"><b style="font-weight:600;">For your dates:</b> ' + escHtml(s.timing) + '</div>' : '') +
+      group('Things to do', s.todo, 'todo') + group('Where to eat', s.eat, 'eat') +
+      (s.skipped && s.skipped.length ? '<div class="rec-skipped">Left out, already planned: ' + escHtml(s.skipped.join(', ')) + '</div>' : '') +
+    '</div></div>';
+}
+
+function _recGet(tripId, si, group, ii) {
+  const st = _recState[tripId];
+  const s = st && ((st.logistics.recommendations || {}).stops || [])[si];
+  const it = s && (s[group] || [])[ii];
+  return it ? { st, s, it, id: _recId(s, it) } : null;
+}
+window.recDraft = function(tripId, v) { if (_recState[tripId]) _recState[tripId].draft = v; };
+window.recStop = function(tripId, si) {
+  const st = _recState[tripId];
+  const s = st && ((st.logistics.recommendations || {}).stops || [])[si];
+  if (!s) return;
+  const key = _recStopKey(s);
+  if (st.open.has(key)) st.open.delete(key); else st.open.add(key);
+  _recPaint(tripId);
+};
+window.recPick = function(tripId, si, group, ii) {
+  const r = _recGet(tripId, si, group, ii);
+  if (!r) return;
+  r.st.picking = r.st.picking === r.id ? null : r.id;
+  _recPaint(tripId);
+};
+window.recEditTastes = function(tripId, on) {
+  const st = _recState[tripId];
+  if (!st) return;
+  st.editing = on;
+  st.draft = null;
+  _recPaint(tripId);
+  if (on) { const el = document.getElementById('recTastes'); if (el) el.focus(); }
+};
+async function _recStoreTastes(tripId) {
+  const st = _recState[tripId];
+  if (st.draft == null) return;
+  const v = st.draft.replace(/\s+/g, ' ').trim();
+  if (v !== (st.logistics.recommendTastes || '')) {
+    await window._set(window._ref(window._db, 'trips/' + tripId + '/logistics/recommendTastes'), v || null);
+    st.logistics.recommendTastes = v;
+  }
+  st.draft = null;
+}
+window.recSaveTastes = async function(tripId) {
+  const st = _recState[tripId];
+  if (!st || !canManageTrip(tripId)) return;
+  try { await _recStoreTastes(tripId); st.editing = false; }
+  catch (e) { showToast('Couldn’t save that — check connection'); }
+  _recPaint(tripId);
+};
+
+// Adds to, or removes from, a day. Reads the day's activities fresh so an edit
+// made on another device isn't overwritten.
+async function _recChangeDay(tripId, dayId, change) {
+  const ref = window._ref(window._db, 'trips/' + tripId + '/days/' + dayId + '/activities');
+  const acts = _actList({ activities: (await window._get(ref)).val() }).slice();
+  if (!change(acts)) return;
+  await window._set(ref, acts);
+  const trip = allTrips[tripId];
+  if (trip && trip.days && trip.days[dayId]) trip.days[dayId].activities = acts;
+  if (currentTripId === tripId) renderTripItinerary(trip);
+}
+const _recDayLabel = day => day ? (day.description || day.city || day.dayName || '') : '';
+window.recAdd = async function(tripId, si, group, ii, dayId) {
+  const r = _recGet(tripId, si, group, ii);
+  const day = ((allTrips[tripId] || {}).days || {})[dayId];
+  if (!r || !day || r.st.busy || !canManageTrip(tripId) || !can('editItinerary')) return;
+  const { st, it, id } = r;
+  st.busy = id;
+  _recPaint(tripId);
+  try {
+    await _recChangeDay(tripId, dayId, acts => {
+      if (_recFindAct(acts, id, it.name) >= 0) return false;
+      acts.push({ emoji: it.emoji || (group === 'eat' ? '🍽️' : '📍'), text: it.name, time: '', key: id });
+      return true;
+    });
+    st.picking = null;
+    const label = _recDayLabel(day);
+    logChange(tripId, 'Activity added', it.name + (label ? ' · ' + label : '') + ' (from Recommendations)');
+    showToast('Added to itinerary ✓');
+  } catch (e) { showToast('Couldn’t add that — check connection'); }
+  st.busy = null;
+  _recPaint(tripId);
+};
+window.recRemove = async function(tripId, si, group, ii) {
+  const r = _recGet(tripId, si, group, ii);
+  if (!r || r.st.busy || !canManageTrip(tripId) || !can('editItinerary')) return;
+  const { st, s, it, id } = r;
+  const on = _recOnDay(allTrips[tripId] || {}, s, it);
+  if (!on) return;
+  const day = allTrips[tripId].days[on.dayId];
+  // Ask first when more than the bare recommendation would go
+  const act = _actList(day)[_recFindAct(_actList(day), id, it.name)];
+  if (act && (act.key !== id || act.time || act.note || act.bookingStatus || (day.notes || {})[act.key])) {
+    if (!await showConfirmDialog('Remove ' + escHtml(it.name) + '?', 'It has details or memories on your itinerary, or was added there by hand.', 'Remove')) return;
+  }
+  st.busy = id;
+  _recPaint(tripId);
+  try {
+    await _recChangeDay(tripId, on.dayId, acts => {
+      const i = _recFindAct(acts, id, it.name);
+      if (i < 0) return false;
+      acts.splice(i, 1);
+      return true;
+    });
+    const label = _recDayLabel(day);
+    logChange(tripId, 'Activity removed', it.name + (label ? ' · ' + label : ''));
+    showToast('Removed from itinerary');
+  } catch (e) { showToast('Couldn’t remove that — check connection'); }
+  st.busy = null;
+  _recPaint(tripId);
+};
+
+window.recLookup = async function(tripId) {
+  const st = _recState[tripId];
+  if (!st || st.loading || !canManageTrip(tripId)) return;
+  try { await _recStoreTastes(tripId); }
+  catch (e) { showToast('Couldn’t save your tastes — check connection'); return; }
+  st.loading = true;
+  st.editing = false;
+  st.error = '';
+  _recPaint(tripId);
+  const before = (st.logistics.recommendations || {}).checkedAt || 0;
+  const done = data => { st.logistics.recommendations = data; st.open = null; st.picking = null; };
+  try {
+    const trip = allTrips[tripId] || {};
+    const stays = _imStays(trip);
+    const r = await fetch(PUSH_WORKER_URL + '/recommendations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idToken: await window._auth.currentUser.getIdToken(), tripId, sig: _imSig(stays), tastes: st.logistics.recommendTastes || '',
+        // Only the stops still ahead, each with what's already on its days
+        stays: stays.filter(s => s.to >= todayISO()).map(s => Object.assign({}, s, {
+          planned: _recStopDays(trip, s).flatMap(([, day]) => _actList(day).map(a => (a && a.text) || (typeof a === 'string' ? a : ''))).filter(Boolean),
+        })),
+      }),
+    });
+    // Streamed like Immigration: spaces, then the JSON or { error }
+    const text = await r.text();
+    let data = {};
+    try { data = JSON.parse(text.trim() || '{}'); } catch (e) { /* treated as an error below */ }
+    if (!r.ok || data.error || !Array.isArray(data.stops)) {
+      throw Object.assign(new Error(data.error || 'status ' + r.status), { fromServer: true });
+    }
+    done(data);
+  } catch (e) {
+    if (e.fromServer) {
+      st.error = e.message;
+    } else {
+      const saved = await _logiWaitForResult(tripId, 'recommendations', 'stops', before, 4 * 60 * 1000);
+      if (saved) done(saved);
+      else st.error = 'The connection dropped before this finished. Try again, and keep the app open until it’s done.';
+    }
+  }
+  st.loading = false;
+  _recPaint(tripId);
+};
 
 // ── Build packing list HTML from stored data ──
 function buildPackingListHTML(tripId, packingList, avatarUrls) {
