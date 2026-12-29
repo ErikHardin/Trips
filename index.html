@@ -683,8 +683,9 @@ body {
 .rec-group { font-size: 10.5px; font-weight: 500; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); padding: 13px 14px 1px; }
 .rec-item { padding: 9px 8px 9px 14px; }
 .rec-item-main { display: flex; align-items: center; gap: 8px; }
-.rec-item-t { flex: 1; min-width: 0; }
-.rec-item-t b { font-size: 13.5px; font-weight: 500; color: var(--ink); margin-right: 5px; }
+.rec-item-t { flex: 1; min-width: 0; display: block; font-family: inherit; text-align: left; background: none; border: none; padding: 4px 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rec-more { display: inline-block; vertical-align: -2px; margin-right: 5px; color: var(--muted); }
+.rec-item-t b { font-size: 13.5px; font-weight: 500; color: var(--ink); }
 .rec-item-t small { display: block; font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
 .rec-top { display: inline-block; font-size: 11px; background: var(--terracotta-light); color: var(--terracotta); border-radius: 999px; padding: 2px 8px; }
 .rec-btn { font-family: inherit; background: none; border: none; min-height: 44px; padding: 0 6px; flex-shrink: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -694,6 +695,8 @@ body {
 .rec-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 6px 2px 0; }
 .rec-days button { font-family: inherit; min-height: 46px; border: 1px solid var(--sand-dark); border-radius: 10px; background: var(--cream); color: var(--ink); font-size: 12.5px; font-weight: 500; line-height: 1.25; padding: 4px 2px; cursor: pointer; }
 .rec-days button span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.rec-facts { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 12px 0 4px; }
+.rec-loading { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 14px 0 4px; }
 .rec-skipped { border-top: 1px solid var(--border); padding: 9px 14px; margin-top: 5px; font-size: 11.5px; color: var(--muted); }
 /* Passport list (Settings and the Immigration travelers box) */
 .pp-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
@@ -2877,7 +2880,7 @@ function setupOfflineDetection() {
 </script>
 
 <script>
-window.BUILD_INFO = { prNumber: 456 };
+window.BUILD_INFO = { prNumber: 457 };
 // CARTO now requires a key on basemap tile requests; domain-restricted to this app's hosts in the CARTO dashboard.
 const CARTO_API_KEY = 'cb1_2v4s_1_3be512d8ae28ce0b156016b3';
 const CARTO_TILE_URL = `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
@@ -12927,7 +12930,7 @@ async function _logiWaitForResult(tripId, key, listKey, after, ms) {
     await new Promise(r => setTimeout(r, 8000));
     try {
       const v = (await window._get(window._ref(window._db, 'trips/' + tripId + '/logistics/' + key))).val();
-      if (v && (v.checkedAt || 0) > after && Array.isArray(v[listKey])) return v;
+      if (v && (v.checkedAt || 0) > after && v[listKey]) return v;
     } catch (e) { /* keep waiting */ }
   }
   return null;
@@ -12939,9 +12942,11 @@ async function _logiWaitForResult(tripId, key, listKey, after, ms) {
 // Things to do and places to eat at each stop, from the Worker
 // (/recommendations), which asks Claude with web search and saves the answer at
 // trips/{id}/logistics/recommendations. The tastes line is
-// trips/{id}/logistics/recommendTastes. "Added" isn't stored: it's read from the
+// trips/{id}/logistics/recommendTastes. Tapping a name opens a sheet with more
+// about it, looked up the first time (/recommendation-details) and kept at
+// trips/{id}/logistics/recommendationDetails/{recId}. "Added" isn't stored: it's read from the
 // itinerary, so deleting or moving the activity there shows here too.
-const _recState = {}; // tripId → { logistics, open:Set, picking, loading, error, editing, draft, busy }
+const _recState = {}; // tripId → { logistics, open:Set, picking, loading, error, editing, draft, busy, sheet, detLoading, detError }
 
 // Same id for the same place each time, used as the activity's key
 function _recId(stop, item) {
@@ -13030,8 +13035,14 @@ function _recPaint(tripId) {
   }
   const sum = document.getElementById('logisum-recommendations');
   if (sum) sum.textContent = _recSummary(trip, res);
+  _recPaintSheet(tripId);
 }
 
+function _recDaysHTML(args, days, busy) {
+  return '<div class="rec-days">' + days.map(([dayId, , iso]) =>
+    '<button type="button"' + busy + ' onclick="recAdd(' + args + ', \'' + escAttr(dayId) + '\')"><span>' +
+      isoToDate(iso).toLocaleDateString('en-US', { weekday: 'short' }) + '</span>' + imFmt(iso) + '</button>').join('') + '</div>';
+}
 function _recStopHTML(tripId, trip, st, s, si) {
   const key = _recStopKey(s);
   const open = st.open.has(key);
@@ -13051,12 +13062,11 @@ function _recStopHTML(tripId, trip, st, s, si) {
     } else if (canAdd && days.length) {
       btn = '<button type="button" class="rec-btn"' + busy + ' aria-expanded="' + picking + '" aria-label="Add ' + escAttr(it.name) + ' to a day" onclick="recPick(' + args + ')"><span>Add to day</span></button>';
     }
-    return '<div class="rec-item"><div class="rec-item-main"><div class="rec-item-t"><b>' + escHtml(it.name) + '</b>' +
+    return '<div class="rec-item"><div class="rec-item-main"><button type="button" class="rec-item-t" aria-haspopup="dialog" onclick="recDetails(' + args + ')"><b>' + escHtml(it.name) + '</b>' +
+      '<svg class="rec-more" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>' +
       (it.top ? '<span class="rec-top">Top pick</span>' : '') +
-      (it.why ? '<small>' + escHtml(it.why) + '</small>' : '') + '</div>' + btn + '</div>' +
-      (picking ? '<div class="rec-days">' + days.map(([dayId, , iso]) =>
-        '<button type="button"' + busy + ' onclick="recAdd(' + args + ', \'' + escAttr(dayId) + '\')"><span>' +
-          isoToDate(iso).toLocaleDateString('en-US', { weekday: 'short' }) + '</span>' + imFmt(iso) + '</button>').join('') + '</div>' : '') +
+      (it.why ? '<small>' + escHtml(it.why) + '</small>' : '') + '</button>' + btn + '</div>' +
+      (picking ? _recDaysHTML(args, days, busy) : '') +
       '</div>';
   };
   const group = (label, list, g) => (list && list.length)
@@ -13142,7 +13152,7 @@ window.recAdd = async function(tripId, si, group, ii, dayId) {
   try {
     await _recChangeDay(tripId, dayId, acts => {
       if (_recFindAct(acts, id, it.name) >= 0) return false;
-      acts.push({ emoji: it.emoji || (group === 'eat' ? '🍽️' : '📍'), text: it.name, time: '', key: id });
+      acts.push({ emoji: it.emoji || (group === 'eat' ? '🍽️' : '📍'), text: it.name, time: '', key: id, ...(it.why && { note: it.why }) });
       return true;
     });
     st.picking = null;
@@ -13162,7 +13172,7 @@ window.recRemove = async function(tripId, si, group, ii) {
   const day = allTrips[tripId].days[on.dayId];
   // Ask first when more than the bare recommendation would go
   const act = _actList(day)[_recFindAct(_actList(day), id, it.name)];
-  if (act && (act.key !== id || act.time || act.note || act.bookingStatus || (day.notes || {})[act.key])) {
+  if (act && (act.key !== id || act.time || (act.note && act.note !== it.why) || act.bookingStatus || (day.notes || {})[act.key])) {
     if (!await showConfirmDialog('Remove ' + escHtml(it.name) + '?', 'It has details or memories on your itinerary, or was added there by hand.', 'Remove')) return;
   }
   st.busy = id;
@@ -13182,6 +13192,92 @@ window.recRemove = async function(tripId, si, group, ii) {
   _recPaint(tripId);
 };
 
+// ── More about one recommendation ──
+window.recDetails = function(tripId, si, group, ii) {
+  const r = _recGet(tripId, si, group, ii);
+  if (!r) return;
+  const m = _bottomSheet('<div class="rec-sheet"></div>');
+  r.st.sheet = { el: m, si, group, ii, id: r.id };
+  if (!(r.st.logistics.recommendationDetails || {})[r.id]) recLoadDetails(tripId, si, group, ii);
+  else _recPaintSheet(tripId);
+};
+function _recPaintSheet(tripId) {
+  const st = _recState[tripId];
+  const sh = st && st.sheet;
+  if (!sh) return;
+  if (!sh.el.isConnected) { st.sheet = null; return; }
+  const r = _recGet(tripId, sh.si, sh.group, sh.ii);
+  // The list was refreshed underneath it
+  if (!r || r.id !== sh.id) { sh.el.remove(); st.sheet = null; return; }
+  const { s, it, id } = r;
+  const trip = allTrips[tripId] || {};
+  const d = (st.logistics.recommendationDetails || {})[id];
+  const on = _recOnDay(trip, s, it);
+  const days = _recStopDays(trip, s);
+  const args = '\'' + tripId + '\', ' + sh.si + ', \'' + sh.group + '\', ' + sh.ii;
+  const busy = st.busy === id ? ' disabled' : '';
+  const canAdd = can('editItinerary') && canManageTrip(tripId);
+  const url = d && /^https:\/\//.test(d.url || '') ? d.url : '';
+  const error = (st.detError || {})[id];
+  sh.el.querySelector('.rec-sheet').innerHTML =
+    '<div class="modal-title" style="margin-bottom:2px;">' + escHtml(it.emoji || (sh.group === 'eat' ? '🍽️' : '📍')) + ' ' + escHtml(it.name) + '</div>' +
+    '<div class="det-meta">' + escHtml(s.place) + (on ? ' · on your itinerary ' + escHtml(imFmt(on.iso)) : '') + '</div>' +
+    (d && d.closed ? '<div class="im-stale" style="margin:12px 0 0;">⚠️ This looks closed for your dates. Check before you go.</div>' : '') +
+    '<div class="det-note">' + escHtml(d ? d.about : it.why) + '</div>' +
+    (d ? (d.facts && d.facts.length ? '<div class="rec-facts"><div class="im-facts" style="border-bottom:none;">' +
+            d.facts.map(f => '<div class="im-fact"><span>' + escHtml(f.label) + '</span><b>' + escHtml(f.value) + '</b></div>').join('') + '</div></div>' : '') +
+          (d.order ? '<div class="det-note" style="font-size:13.5px;"><b style="font-weight:600;">What to order:</b> ' + escHtml(d.order) + '</div>' : '') +
+          (d.tip ? '<div class="det-note" style="font-size:13.5px;"><b style="font-weight:600;">Tip:</b> ' + escHtml(d.tip) + '</div>' : '')
+      : error ? '<div class="im-err" style="text-align:left;">' + escHtml(error) + ' <button type="button" class="det-copy" onclick="recLoadDetails(' + args + ')">Try again</button></div>'
+      : '<div class="rec-loading">Looking up details… this can take a minute.</div>') +
+    '<div class="det-actions">' +
+      (url ? '<a class="det-act" href="' + escAttr(url) + '" target="_blank" rel="noopener"><b>🌐</b>Official site</a>' : '') +
+      '<button type="button" class="det-act" onclick="recMaps(' + args + ')"><b>🗺️</b>Maps</button></div>' +
+    (!canAdd ? '' : on
+      ? '<button type="button" class="det-btn danger"' + busy + ' onclick="recRemove(' + args + ')">Remove from ' + escHtml(imFmt(on.iso) || 'itinerary') + '</button>'
+      : days.length ? '<button type="button" class="det-btn primary"' + busy + ' aria-expanded="' + (st.picking === id) + '" onclick="recPick(' + args + ')">Add to day</button>' +
+          (st.picking === id ? _recDaysHTML(args, days, busy) : '') : '') +
+    (d ? '<div class="det-hint">Looked up ' + imFmt(localISO(new Date(d.checkedAt || Date.now())), true) + '</div>' : '');
+}
+window.recMaps = function(tripId, si, group, ii) {
+  const r = _recGet(tripId, si, group, ii);
+  if (r) openMapsChoice(r.it.name + ', ' + r.s.place);
+};
+window.recLoadDetails = async function(tripId, si, group, ii) {
+  const r = _recGet(tripId, si, group, ii);
+  if (!r) return;
+  const { st, it, id } = r;
+  st.detLoading = st.detLoading || {};
+  st.detError = st.detError || {};
+  delete st.detError[id];
+  _recPaintSheet(tripId);
+  if (st.detLoading[id]) return; // already on its way from an earlier tap
+  st.detLoading[id] = true;
+  // A list refreshed while this was loading has thrown the old details away
+  const list = (st.logistics.recommendations || {}).checkedAt;
+  const keep = data => {
+    if ((st.logistics.recommendations || {}).checkedAt !== list) return;
+    st.logistics.recommendationDetails = Object.assign({}, st.logistics.recommendationDetails, { [id]: data });
+  };
+  try {
+    const res = await fetch(PUSH_WORKER_URL + '/recommendation-details', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: await window._auth.currentUser.getIdToken(), tripId, id, stop: si, group, item: ii, name: it.name }),
+    });
+    const text = await res.text();
+    let data = {};
+    try { data = JSON.parse(text.trim() || '{}'); } catch (e) { /* treated as an error below */ }
+    if (!res.ok || data.error || !data.about) throw Object.assign(new Error(data.error || 'status ' + res.status), { fromServer: true });
+    keep(data);
+  } catch (e) {
+    const saved = e.fromServer ? null : await _logiWaitForResult(tripId, 'recommendationDetails/' + id, 'about', 0, 60 * 1000);
+    if (saved) keep(saved);
+    else st.detError[id] = e.fromServer ? e.message + '.' : 'The connection dropped.';
+  }
+  delete st.detLoading[id];
+  _recPaintSheet(tripId);
+};
+
 window.recLookup = async function(tripId) {
   const st = _recState[tripId];
   if (!st || st.loading || !canManageTrip(tripId)) return;
@@ -13192,7 +13288,7 @@ window.recLookup = async function(tripId) {
   st.error = '';
   _recPaint(tripId);
   const before = (st.logistics.recommendations || {}).checkedAt || 0;
-  const done = data => { st.logistics.recommendations = data; st.open = null; st.picking = null; };
+  const done = data => { st.logistics.recommendations = data; st.logistics.recommendationDetails = null; st.open = null; st.picking = null; };
   try {
     const trip = allTrips[tripId] || {};
     const stays = _imStays(trip);
