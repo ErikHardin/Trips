@@ -6,6 +6,8 @@ A walkthrough of the Trips app for the whole family: how to sign in, find your w
 > 📄 **Printable guides, one for each role:**
 > [Admin guide](Hardin-Trips-Admin-Guide.pdf) · [User guide](Hardin-Trips-User-Guide.pdf) · [Guest guide](Hardin-Trips-Guest-Guide.pdf)
 >
+> 🎬 **Prefer to watch?** There's a four-minute training video. Ask Erik for it, or see [`tools/README.md`](tools/README.md) to rebuild it.
+>
 > This page is the complete guide, the same as the admin PDF. The screenshots use made-up sample trips. Your own trips and names will be different. To regenerate the screenshots and PDFs after the app changes, see [`tools/README.md`](tools/README.md).
 <!-- /only -->
 <!-- for: admin
@@ -37,8 +39,9 @@ A walkthrough of the Trips app for the whole family: how to sign in, find your w
 15. [The AI Trip Assistant](#15-the-ai-trip-assistant)
 16. [The world map](#16-the-world-map)
 17. [The admin screen](#17-the-admin-screen)
-18. [The iPhone app](#18-the-iphone-app)
-19. [Tips and FAQ](#19-tips-and-faq)
+18. [Notifications and appearance](#18-notifications-and-appearance)
+19. [The iPhone app](#19-the-iphone-app)
+20. [Tips and FAQ](#20-tips-and-faq)
 
 ---
 
@@ -70,7 +73,7 @@ The request step works the same way with Google and Apple. To try another accoun
 
 ### Installing, signing out and deleting your account
 
-- **Install it like an app:** in Safari, tap **Share → Add to Home Screen**. The app then opens full-screen with its own icon. You can also use the real iPhone app ([section 18](#18-the-iphone-app)).
+- **Install it like an app:** in Safari, tap **Share → Add to Home Screen**. The app then opens full-screen with its own icon. You can also use the real iPhone app ([section 19](#19-the-iphone-app)).
 - **To sign out**, tap the 🔒 lock in the top-right corner of the home screen, then **Sign out**.
 - **To delete your account**, tap the 🔒 lock, then **Delete account**. You confirm with your sign-in one more time. This removes your sign-in and your access. Trips you created stay in the app for everyone else.
 
@@ -85,11 +88,14 @@ Erik sets each person's role.
 | See trips | Only trips they've been given | Their own trips, plus any shared with them | All trips |
 | Add memories, wishlist ideas, quick activity edits | ✅ on their trips | ✅ | ✅ |
 | Share a trip link | ✅ | ✅ | ✅ |
+| Invite guests to a trip | — | ✅ on trips they created | ✅ |
 | Create new trips | — | ✅ (their own) | ✅ |
 | Edit trip details, Logistics tab | — | ✅ on their own trips and trips shared with them | ✅ |
 | World map | — | — | ✅ |
 | Booking inbox and AI assistant | — | ✅ (their own bookings, on trips they can edit) | ✅ |
 | Admin tools (users, packing template, PDFs, CSV import…) | — | — | ✅ |
+
+Erik can switch individual permissions off for a role, so your screens may show a little less than this table.
 
 ---
 
@@ -116,7 +122,7 @@ Tap a card to open the trip. **When a trip is in progress, the app opens straigh
 <!-- for: user
 The header shows your own name (*"Alex's Trips"*). Header buttons:
 
-- ⚙️ **Settings**: opens **My Trips**, with your Booking Inbox ([section 14](#14-the-booking-inbox)), Add New Trip ([section 12](#12-creating-a-trip)) and the AI Trip Assistant ([section 15](#15-the-ai-trip-assistant)). A number on the gear counts bookings waiting in your inbox.
+- ⚙️ **Settings**: opens **My Trips**, with your Booking Inbox ([section 14](#14-the-booking-inbox)), Add New Trip ([section 12](#12-creating-a-trip)), the AI Trip Assistant ([section 15](#15-the-ai-trip-assistant)), Notifications, Passports and Appearance ([section 18](#18-notifications-and-appearance)). A number on the gear counts bookings waiting in your inbox.
 - 🔒 **Sign out** or delete your account.
 
 <br clear="all">
@@ -133,6 +139,7 @@ Header buttons:
 
 - 🌏 **World Map**: every place you've been ([section 16](#16-the-world-map)).
 - ⚙️ **Admin**: the admin tools ([section 17](#17-the-admin-screen)). A number on the gear counts bookings waiting in the Booking Inbox ([section 14](#14-the-booking-inbox)).
+- 🧳 **Packing Lists**: lists that don't belong to a trip ([section 8](#packing-lists-without-a-trip)).
 - 🔒 **Sign out**.
 <!-- /only -->
 
@@ -162,7 +169,8 @@ From top to bottom:
 - **In Progress** bar: shows how far into the trip you are (*Night 6 of 8*).
 - **Flight banners** for outbound and return flights. A red **+1** means the flight lands the next day.
 - **Region headers** (*Lisbon*, *Alentejo*…) group days by area, with the region's dates and a **pill showing the current local time there**.
-- **Day cards**: date, what the day is about, the hotel, the city, and a **weather pill** (forecast high/low for upcoming days, actual weather for past days). A 🗣️ chip appears on days in a foreign-language country; tap it for useful local phrases.
+- **Day cards**: date, what the day is about, the hotel, the city, and a **weather pill** (forecast high/low for upcoming days, typical weather for days further off). Under it are that day's **sunrise and sunset** in local time (*↑7:25 ↓7:31*). A day when you change cities shows both, like *Hong Kong → Ho Chi Minh City*. A phrases chip, named for the language, appears on days in a foreign-language country; tap it for useful local phrases.
+- **Expand all** opens every day at once. Tap it again to close them.
 
 In the header, 🔄 refreshes the current tab<!-- only: admin user --> and ✏️ opens the full trip editor ([section 13](#13-editing-a-trip))<!-- /only -->.
 
@@ -174,8 +182,9 @@ In the header, 🔄 refreshes the current tab<!-- only: admin user --> and ✏�
 
 Tap a day card to expand it. **Today's** card is outlined and marked *TODAY*, and the app scrolls to it automatically.
 
-- **📝 Day Memories** holds notes and photos about the day as a whole.
-- Each **activity** shows its time and booking status:
+- **📝 Memories** holds notes and photos about the day as a whole.
+- **✏️ Edit** opens the quick editor for the day ([section 6](#6-quick-editing-a-days-activities)).
+- The plans run down a **timeline**. Each one shows its time with its booking status beside it:
 
   | Icon | Meaning |
   |:-:|---|
@@ -185,17 +194,29 @@ Tap a day card to expand it. **Today's** card is outlined and marked *TODAY*, an
   | 🚫 | No reservations taken |
   | 🚶🏼 | Walking in |
   | ★ Michelin | Michelin-starred restaurant |
-  | 🚗 driving | You'll drive to this one |
 
-- Tap an **activity's name** to search for it on Google.
-- **📍** opens the place in Google Maps or Waze (see below).
-- **📝** opens that activity's memories. The small number underneath counts how many there are.
-- **🔔** (in-progress trips, activities with a time): sets a phone reminder telling you when to leave. It uses the drive time when one is known, otherwise 30 minutes early. Reminders can only be set up to 3 days ahead.
+- A small 📝 and a number mean that activity has memories.
+
+<br clear="all">
+
+### Activity, hotel and booking details
+
+| An activity | A hotel |
+|:-:|:-:|
+| <img src="img/36-activity-sheet.png" width="260" alt="Activity details"> | <img src="img/37-stay-sheet.png" width="260" alt="Hotel details"> |
+
+**Tap any activity** to open its details:
+
+- **🔎 Search** looks it up on the web.
+- **🗺️ Maps** opens it in a maps app (see below).
+- **📝 Memories** opens its notes and photos.
+- **🔔 Reminder** turns the phone reminder for this activity on or off, just for you. Reminders come through the iPhone app ([section 18](#18-notifications-and-appearance)).
 <!-- only: admin -->
-- **💰 Daily spend** (Erik's account only): tap **+ add** to log what you spent that day. The trip total appears in Logistics.
+- **🍷 Wine** logs bottles you bought there, by color. They show on the itinerary and in Hardin Cellar.
 <!-- /only -->
-- The green bar at the bottom shows that night's **hotel**.
-- **✏️** on the day card opens the quick activity editor ([section 6](#6-quick-editing-a-days-activities)).
+- **✏️ Edit activity** changes its name, time, status, description and location. **Delete activity** removes it.
+
+**Tap a hotel check-in or rental car** on the itinerary<!-- only: admin user -->, or any card under **Logistics → Bookings**,<!-- /only --> to see its dates, times and **confirmation number**. Tap **Copy** to copy the number. Shared links never show confirmation numbers.
 
 <br clear="all">
 
@@ -203,9 +224,9 @@ Tap a day card to expand it. **Today's** card is outlined and marked *TODAY*, an
 
 <img src="img/06-maps-choice.png" width="280" align="right" alt="Open in Maps sheet">
 
-Tapping 📍 asks whether to open **Google Maps** or **Waze**.
+**🗺️ Maps** asks whether to open **Apple Maps**, **Google Maps** or **Waze**.
 
-If the app pins the wrong spot, you can fix it: in Google Maps, long-press the correct location, copy the coordinates from the address card, paste them into the box here, and tap **Pin**. The app remembers the corrected location for maps and drive times.
+If the app has the wrong spot, people who can manage the trip can fix it in the same sheet. Search for the place by name and tap the right result, paste a share link from Google Maps or Apple Maps, or tap **Use my current location**. The app remembers it for maps and drive times.
 
 <br clear="all">
 
@@ -215,7 +236,7 @@ If the app pins the wrong spot, you can fix it: in Google Maps, long-press the c
 
 <img src="img/07-notes.png" width="280" align="right" alt="Memories screen">
 
-Tap **📝** next to an activity, or **Day Memories** on a day card, to open its memories.
+Tap an activity and then **📝 Memories**, or tap **📝 Memories** at the top of an open day, to add to the day as a whole.
 
 - Type in **Add a Memory**: what you thought, tips for next time, what to order.
 - Tap **📷 Add Photos & Videos** to attach pictures or clips from your phone.
@@ -227,7 +248,7 @@ Tap **📝** next to an activity, or **Day Memories** on a day card, to open its
 - **Recommend this activity** (admins): marks the activity with ⭐ *Recommended* in the trip's Memories and in shared links.
 <!-- /only -->
 
-Adding photos needs an internet connection. See [Tips and FAQ](#19-tips-and-faq) for offline use.
+Adding photos needs an internet connection. See [Tips and FAQ](#20-tips-and-faq) for offline use.
 
 <br clear="all">
 
@@ -237,14 +258,16 @@ Adding photos needs an internet connection. See [Tips and FAQ](#19-tips-and-faq)
 
 <img src="img/08-quick-edit.png" width="280" align="right" alt="Quick activity editor">
 
-The ✏️ on a day card opens a quick editor for that day's activities:
+**✏️ Edit** in an open day brings up a quick editor for that day:
+
+- Change the day's **title**, **city** and **region**.
 
 - **▲ / ▼** reorder activities.
 - Change the **time** (use am/pm, like `7:30pm` or `10am–2pm`).
 - 🚗 toggles whether you're driving there. That controls the drive-time estimate.
 - The **status** menu sets the booking status (Booked, Paid, Not booked…).
 - **✕** removes an activity. The app asks first, and offers **Move to Wishlist** if you'd rather keep the idea for later. **＋ Add Activity** adds one.
-- Tap **Save Activities** when done.
+- Tap **Save** when done.
 
 Every change is recorded in the **Changes** tab.
 
@@ -296,13 +319,68 @@ Further down:
 
 **Logistics** is for getting ready. It appears on upcoming and in-progress trips for people who can manage the trip.
 
+Everything is in sections that start closed, each with a one-line summary. Tap a heading to open it, or **Expand all**.
+
+- **Bookings**: your flights, hotels and cars.
 <!-- only: admin -->
-- **Trip Spend** (Erik's account only): total of the daily spend entries, with a rough US-dollar conversion.
+- **Trip Spend** (Erik's account only): the total of any daily spend logged on the trip, with a rough US-dollar conversion.
 <!-- /only -->
-- **Booking Checklist**: tick off Flights, Hotels and Car Rental. Tap **＋** on a row to add individual items (for example, one line per hotel). The bar shows how much is booked.
-- **Packing List**: one list per person (next screenshot).
+- **Booking Checklist**: what's booked and what isn't.
+- **Immigration**: entry rules, forms and passport dates.
+- **Recommendations**: things to do and places to eat.
+- **Getting between cities**: flights or drives for each move.
+- **Packing List**: one list per person.
 
 <br clear="all">
+
+### Bookings
+
+<img src="img/38-logistics-bookings.png" width="280" align="right" alt="Bookings section">
+
+- **Flights** are split into *Outbound*, *During the trip* and *Return*. Connecting flights share one card with the layover.
+- A dashed *not booked* line marks a move between cities with no flight yet.
+- **Where you're sleeping** lists each hotel, and points out any night without one.
+- Tap a card for details. **✕** cancels the booking in the app, after showing exactly what will be removed. It doesn't cancel with the airline or hotel, so do that separately.
+
+<br clear="all">
+
+### Booking Checklist
+
+<img src="img/39-logistics-checklist.png" width="280" align="right" alt="Booking Checklist">
+
+- Tick off Flights, Hotels and Car Rental. Use **+ Add** to list items one by one.
+- **Activities & Reservations** pulls in everything on the itinerary with a booking status. Ticking one marks it *Booked* on the itinerary too.
+
+<br clear="all">
+
+### Immigration
+
+<img src="img/40-logistics-immigration.png" width="280" align="right" alt="Immigration section">
+
+One card for each country on the trip: whether you need a visa, how long you can stay, and a checklist of steps with links to official sites.
+
+- **Passports** are checked against each country's rule, using the expiry dates saved under **⚙️ → Passports**. The app stores only a name, country and expiry date, never the passport number.
+- If the itinerary or passports change, tap **Check again**.
+- The answers come from AI with a web search. Always confirm on the official site before you travel.
+
+<br clear="all">
+
+### Recommendations
+
+| Ideas for each stop | Tap a name for more |
+|:-:|:-:|
+| <img src="img/41-logistics-recommendations.png" width="260" alt="Recommendations"> | <img src="img/42-recommendation-details.png" width="260" alt="Recommendation details"> |
+
+Add your tastes if you like (*food and wine, no long hikes*), then tap **Get recommendations**. It can take a few minutes. Each stop gets things to do and places to eat, picked for your dates.
+
+- Tap a **name** for cost, hours and tips.
+- **Add to day** puts it on the itinerary.
+
+### Getting between cities
+
+Each move shows a drive estimate when driving makes sense. Otherwise, tap **Find flights** to see that day's options, with prices when they're available. Tap **☆** to rank your favorites. Everyone who manages the trip can rank, and the app shows the top pick so far.
+
+### Packing List
 
 <img src="img/12-logistics-packing.png" width="280" align="right" alt="Packing list">
 
@@ -322,6 +400,16 @@ New trips created by an admin start with the family's packing template automatic
 
 <br clear="all">
 
+<!-- only: admin -->
+### Packing lists without a trip
+
+<img src="img/43-packing-lists.png" width="280" align="right" alt="Packing Lists screen">
+
+Tap 🧳 on the home screen to make a list with no trip or dates, for a weekend away. Give it a name, pick who's packing, and tap **Create from Master List**.
+
+<br clear="all">
+<!-- /only -->
+
 ---
 <!-- /only -->
 
@@ -330,6 +418,9 @@ New trips created by an admin start with the family's packing template automatic
 <img src="img/13-changes.png" width="280" align="right" alt="Changes tab">
 
 **Changes** lists the 25 most recent edits to the trip: what changed, who changed it, and when. Use it to answer "who moved dinner to 8?"
+<!-- only: admin -->
+Admins can swipe a change left to delete it from the list.
+<!-- /only -->
 
 <br clear="all">
 
@@ -372,12 +463,12 @@ Anyone with the link can view the trip **without signing in**, read-only. The sh
 <!-- only: admin -->
 <img src="img/19-admin-add-trip.png" width="280" align="right" alt="Add New Trip">
 
-Tap **＋ Add New Trip** at the bottom of the home screen, or open **Admin → Add New Trip**.
+Tap **＋ Add New Trip** at the bottom of the home screen, or tap ⚙️. Then open **Add New Trip**.
 <!-- /only -->
 <!-- for: user
 <img src="img/33-user-add-trip.png" width="280" align="right" alt="Add New Trip">
 
-Tap **＋ Add New Trip** at the bottom of the home screen, or tap ⚙️ and open **Add New Trip**.
+Tap **＋ Add New Trip** at the bottom of the home screen, or tap ⚙️. Then open **Add New Trip**.
 -->
 
 1. Enter a **trip name** and a **cover emoji** (flags work well).
@@ -401,7 +492,11 @@ Trips you create are yours: you can edit them, and they appear only for you and 
 
 Tap **✏️** in a trip's header<!-- only: admin --> (or **Edit** under **Admin → Manage Existing Trips**)<!-- /only --> to open the full editor.
 
-**Trip Details**: name, year, date text, cover emoji (use two flags for a multi-country trip, like 🇮🇹🇫🇷), status (*Upcoming*, *Active (in progress)* or *Past*), currency symbol for daily spend<!-- only: admin -->, and whether the trip appears on the world map<!-- /only -->.
+**Trip Details**: name, start and end dates, cover emoji (use two flags for a multi-country trip, like 🇮🇹🇫🇷), status (*Upcoming*, *Active (in progress)* or *Past*), currency symbol<!-- only: admin -->, and whether the trip appears on the world map<!-- /only -->.
+
+If you change the start date, the app offers to move the whole itinerary with it.
+
+**Guests**: on trips you created<!-- only: admin --> (or any trip, for admins)<!-- /only -->, enter a name and email and tap **Invite Guest**. They see just this trip. **Remove** takes it away again.
 
 **Flights**: tap **＋ Add Flight**, enter flight numbers and dates, then tap **Look Up All**. The app fills in routes and times automatically. Flights are sorted into Outbound, Return and In-trip. You can add a traveler's name to a flight when family members fly separately.
 
@@ -439,7 +534,7 @@ Instead of typing bookings in by hand, **forward the confirmation email** to the
 - 🚗 **Rental cars**: company, pick-up and drop-off
 - 🎟️ **Activities and reservations**: restaurants, tours, tastings, tickets, shows, spa bookings
 
-Each forwarded email appears here as a card, and the ⚙️ button shows how many are waiting.<!-- only: admin --> Admins also get a push on the ntfy reminders topic.<!-- /only -->
+Each forwarded email appears here as a card, and the ⚙️ button shows how many are waiting. Whoever forwarded it also gets a notification in the iPhone app, if theirs are on.
 
 <!-- only: admin -->
 Admins see every forwarded booking. Bookings that belong to a user also show in that user's own inbox, and are marked *For Alex* (their name) here.
@@ -456,6 +551,8 @@ Admins see every forwarded booking. Bookings that belong to a user also show in 
 4. Tap **Add to Trip**.
 
 The booking lands in the right places: flights in the trip's outbound, return or in-trip flights; the hotel on each night's day card, with a check-in activity; rental-car pick-up and return as activities; reservations on their day with their time and a *Booked* or *Paid* status. If the day already has the same place planned (say, *Dinner at Sushi Saito*), that activity is marked booked and given its time instead of being added twice. The matching line on the Logistics **Booking Checklist** is ticked too.
+
+**Schedule change?** Forward that email too. If the flight is already on the trip, its times are updated instead of adding a second copy.
 
 **Dismiss** removes a card without adding it. Added and dismissed bookings move to **Recent** at the bottom. Added ones clear after a day, and dismissed ones after a week (tap **Restore** if you dismissed one by mistake).
 
@@ -538,16 +635,23 @@ Tap ⚙️ on the home screen. Each section opens and closes with **＋ / −**.
 - Manage Existing Trips
 - AI Trip Assistant ([section 15](#15-the-ai-trip-assistant))
 - Travel for Trips
+- Notifications and Passports ([section 18](#18-notifications-and-appearance))
+- Wine widget: turns on the iPhone widget that logs bottles at today's 🍷 stops
 
 **Utilities**
 - User Access
+- User Policies
 - App Name
 - Translations
 - Import from CSV
 - Logistics Packing List
+- Place check
 - Create Trip PDF
 
-Users get the ⚙️ button too. Theirs opens **Settings → My Trips**, with only the Booking Inbox, Add New Trip and the AI Trip Assistant.
+**Display**
+- Appearance ([section 18](#18-notifications-and-appearance))
+
+Users get the ⚙️ button too. Theirs opens **Settings → My Trips**, with only the Booking Inbox, Add New Trip, the AI Trip Assistant, Notifications, Passports and Appearance.
 
 <br clear="all">
 
@@ -577,7 +681,7 @@ A year-by-year planning tracker, separate from the trips themselves. Tap the **F
 
 Everyone who can sign in is listed here, grouped into Admins, Users and Guests, with their last sign-in time.
 
-**Waiting for access** appears at the top when someone has signed in but isn't on the list yet. It shows their name, email and how they signed in (Google, Apple or email and password). Admins also get a toast when they open the app, and a push on the ntfy reminders topic when a new request arrives.
+**Waiting for access** appears at the top when someone has signed in but isn't on the list yet. It shows their name, email and how they signed in (Google, Apple or email and password). Admins also see a message when they open the app, and get a notification in the iPhone app when a new request arrives.
 
 - **Approve** fills in the Add User form with their name and email. Choose a role and trips, then tap **Add User**. The request disappears, and their screen opens the app on its own.
 - **Dismiss** removes the request without giving access. If they sign in again, a new request appears.
@@ -589,7 +693,23 @@ Everyone who can sign in is listed here, grouped into Admins, Users and Guests, 
 3. For guests and users, tick the **trips** they should see.
 4. Tap **Add User**.
 
-Use **Edit** to change someone's role or trips, and **Remove** to revoke access.
+Use **Edit** to change someone's role or trips, and **Remove** to revoke access. Guests invited by a trip's owner show who invited them.
+
+<br clear="all">
+
+### User Policies
+
+<img src="img/46-user-policies.png" width="280" align="right" alt="User Policies">
+
+Turn single features on or off for Guests and Users, such as the wishlist, share links or the booking inbox. **＋ New Role** makes a role of your own, which you then assign under **User Access**. A role can only take away from what its tier allows.
+
+<br clear="all">
+
+### Place check
+
+<img src="img/47-place-check.png" width="280" align="right" alt="Place check">
+
+If a city was matched to the wrong place, its weather, map and drive times are wrong too. **Check all trips** looks for cities on active and upcoming trips that seem misplaced, and fixes each one with a tap.
 
 <br clear="all">
 
@@ -610,7 +730,42 @@ Use **Edit** to change someone's role or trips, and **Remove** to revoke access.
 ---
 <!-- /only -->
 
-## 18. The iPhone app
+## 18. Notifications and appearance
+
+<!-- only: admin user -->
+<img src="img/44-notifications.png" width="280" align="right" alt="Notifications settings">
+
+**Notifications** come through the iPhone app ([section 19](#19-the-iphone-app)). Tap ⚙️, then **Notifications**, to choose what you hear about:
+
+- **Upcoming activities**, 15, 30 or 60 minutes ahead
+- **Time to leave**, using live traffic, for plans you drive to
+- **Morning brief**, your day at a glance, at the time you choose
+- **Flights**: check-in, delays, gate changes and cancellations
+- **Trip changes**, when someone else edits your trip
+- **Booking inbox**, when a confirmation you forwarded is ready<!-- only: admin -->
+- **Access requests**, when someone asks to join<!-- /only -->
+
+**Quiet hours** hold reminders until morning. *Leave now* and flight changes still come through.
+
+<!-- only: admin -->
+Admins can see every trip, so tick the ones you're going on under **Trips I'm on**. You only get notifications for those and for trips you created.
+<!-- /only -->
+
+<br clear="all">
+<!-- /only -->
+<!-- for: guest
+**Notifications** come through the iPhone app ([section 19](#19-the-iphone-app)): reminders before activities, a morning brief, and flight changes on trips you've been given. To silence one activity, tap it and then tap **🔔 Reminder**.
+-->
+
+<img src="img/48-dark-mode.png" width="280" align="right" alt="Dark mode">
+
+**Dark mode** follows your phone's setting.<!-- only: admin user --> To keep it light or dark all the time, tap ⚙️ and choose under **Appearance**.<!-- /only -->
+
+<br clear="all">
+
+---
+
+## 19. The iPhone app
 
 Besides opening the website in Safari, there's a real **Hardin Trips** app for iPhone. It's shared through Apple's **TestFlight** app rather than the App Store.
 
@@ -624,19 +779,30 @@ Besides opening the website in Safari, there's a real **Hardin Trips** app for i
 
 **Updates are automatic.** The app always shows the latest version of Trips, so you never need to update it for new features. Every few months TestFlight offers a new build of the app itself. Install it when asked, because older builds stop opening after 90 days.
 
-**No signal?** The app shows *Can't reach Hardin Trips* with a **Try again** button.
+**No signal?** The app opens to the trips it last loaded. If it has never loaded on that phone, it shows **Try again** instead.
 
-**Upcoming Trips widget:** the app comes with a home-screen widget that shows countdowns to your next trips and the flights, hotels or cars still to book.
+**Widgets** for your home screen:
+
+| Widget | Shows |
+|---|---|
+| **Today** | On a trip: the day's plans, flights and weather. Between trips: what's coming up. Small, medium or large. |
+| **Upcoming Trips** | Countdowns and what's still to book. Small or medium. |
+| **Memories** | Photos from a trip this time last year. Large. |
+| **Currency** | A US-dollar converter, with your upcoming trips' currencies first. Large. |<!-- only: admin -->
+| **Dashboard** | Countdowns, bookings to make, home weather and parcels to pick up. Large. |
+| **Wine** | Log bottles at today's 🍷 stops. Turn it on first under **⚙️ → Wine widget**. Medium. |<!-- /only -->
+
+To add one:
 
 1. Touch and hold an empty spot on the home screen until the apps jiggle.
 2. Tap **+** (or **Edit → Add Widget**) in the top corner.
-3. Search for **Hardin Trips**, pick the small or medium size, and tap **Add Widget**.
+3. Search for **Hardin Trips**, swipe to the widget and size you want, and tap **Add Widget**.
 
-The widget refreshes about once an hour. Tap it to open the app.
+Widgets refresh on their own, and whenever you open the app. Tap one to open the app.
 
 ---
 
-## 19. Tips and FAQ
+## 20. Tips and FAQ
 
 <!-- only: admin -->
 <img src="img/26-guest-home.png" width="280" align="right" alt="What a guest sees">
@@ -663,7 +829,7 @@ The widget refreshes about once an hour. Tap it to open the app.
 **A place is pinned in the wrong spot on the map.** Fix it with the Pin option in the Maps sheet ([section 4](#opening-a-place-in-maps)).
 
 <!-- only: admin user -->
-**The weather or local time is for the wrong place.** The app may have matched the day's city to a different place with the same name (for example, *Kona* in India instead of Hawaii). Make the city more specific in the day editor (*Kailua-Kona*). The weather pill and the region's clock update to the new place.
+**The weather or local time is for the wrong place.** The app may have matched the day's city to a different place with the same name (for example, *Kona* in India instead of Hawaii). Make the city more specific in the day editor (*Kailua-Kona*). The weather pill and the region's clock update to the new place.<!-- only: admin --> Admins can also run **Place check** ([section 17](#place-check)).<!-- /only -->
 <!-- /only -->
 
 <!-- only: admin -->

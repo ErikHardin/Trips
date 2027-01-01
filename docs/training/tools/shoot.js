@@ -47,6 +47,11 @@ const closeModals = page => page.evaluate(() => [...document.body.children].forE
   await scrollTo(page, '#dc-d01', 8);
   await shot(page, '05-day-expanded');
 
+  // Detail sheets
+  const sheet = async (name, fn) => { await mark(page); await page.evaluate(fn); await wait(page, 700); await shot(page, name); await closeModals(page); };
+  await sheet('36-activity-sheet', () => openActivityDetail('d01', 2));
+  await sheet('37-stay-sheet', () => openStaySheet('d01'));
+
   // Maps choice
   await mark(page);
   await page.evaluate(() => openMapsChoice('Belcanto, Lisbon', 'd01', 'a2', 2)); await wait(page);
@@ -78,6 +83,11 @@ const closeModals = page => page.evaluate(() => [...document.body.children].forE
   await page.evaluate(() => switchTripTab('logistics', document.getElementById('logisticsTabBtn'))); await wait(page, 1500);
   await scrollTop(page, 0);
   await shot(page, '11-logistics');
+  await page.evaluate(() => toggleLogiSection('bookings')); await wait(page, 600);
+  await shot(page, '38-logistics-bookings');
+  await page.evaluate(() => { toggleLogiSection('bookings'); toggleLogiSection('checklist'); }); await wait(page, 600);
+  await shot(page, '39-logistics-checklist');
+  await page.evaluate(() => { toggleLogiSection('checklist'); toggleLogiSection('packing'); }); await wait(page, 600);
   await page.evaluate(() => { const t = document.querySelector('.packing-person-toggle'); if (t) t.click(); }); await wait(page, 600);
   await scrollTo(page, '.packing-person-block', 60);
   await shot(page, '12-logistics-packing');
@@ -98,6 +108,19 @@ const closeModals = page => page.evaluate(() => [...document.body.children].forE
   await shot(page, '15-edit-trip');
   await scrollTop(page, 900);
   await shot(page, '16-edit-trip-days');
+
+  // Logistics lookups on an upcoming trip
+  await page.evaluate(() => { goHome(); openTrip('japan', 'itinerary'); }); await wait(page, 1200);
+  await page.evaluate(() => switchTripTab('logistics', document.getElementById('logisticsTabBtn'))); await wait(page, 1200);
+  await page.evaluate(() => { toggleLogiSection('immigration'); imCard('japan', 'jp'); }); await wait(page, 600);
+  await shot(page, '40-logistics-immigration');
+  await page.evaluate(() => { toggleLogiSection('immigration'); toggleLogiSection('recommendations'); }); await wait(page, 600);
+  await shot(page, '41-logistics-recommendations');
+  await sheet('42-recommendation-details', () => recDetails('japan', 0, 'todo', 0));
+
+  // Packing lists without a trip
+  await page.evaluate(() => { goHome(); openPackingLists(); }); await wait(page, 800);
+  await shot(page, '43-packing-lists');
 
   // World map
   await page.evaluate(() => { goHome(); showWorldMap(); }); await wait(page, 5000);
@@ -131,6 +154,7 @@ const closeModals = page => page.evaluate(() => [...document.body.children].forE
   await page.evaluate(() => toggleAdminSection('aiSection'));
   await page.evaluate(() => toggleUserAccessSection()); await wait(page, 800);
   await scrollTo(page, '#userAccessSectionHeader', 10);
+  await page.evaluate(() => { const w = document.createTreeWalker(document.getElementById('screen-admin'), NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode()); ) n.nodeValue = n.nodeValue.replace(/erikchardin@gmail\.com/g, 'erik@example.com'); });
   await shot(page, '22-admin-users');
   await page.evaluate(() => toggleUserAccessSection());
   await page.evaluate(() => toggleAdminSection('travelTracker')); await wait(page, 800);
@@ -144,7 +168,20 @@ const closeModals = page => page.evaluate(() => [...document.body.children].forE
   await page.evaluate(() => toggleAdminSection('pdfSection')); await wait(page, 800);
   await scrollTo(page, '#pdfSectionHeader', 10);
   await shot(page, '25-admin-pdf');
+  await page.evaluate(() => toggleAdminSection('pdfSection'));
+  for (const [id, name] of [['notifySection', '44-notifications'], ['userPoliciesSection', '46-user-policies'], ['placeCheckSection', '47-place-check']]) {
+    await page.evaluate(i => toggleAdminSection(i), id); await wait(page, 800);
+    await scrollTo(page, '#' + id + 'Header', 10);
+    await shot(page, name);
+    await page.evaluate(i => toggleAdminSection(i), id);
+  }
   await browser.close();
+
+  // ── Dark mode ──
+  { const { browser, page } = await launch({ user: ADMIN, seed: seed(), dark: true });
+    await page.evaluate(() => openTrip('portugal', 'itinerary')); await wait(page, 1500);
+    await scrollTop(page, 0);
+    await shot(page, '48-dark-mode'); await browser.close(); }
 
   // ── Guest (read-only family member) ──
   { const { browser, page } = await launch({ user: { email: 'grandma@example.com', displayName: 'Grandma', uid: 'u2' }, seed: seed() });
