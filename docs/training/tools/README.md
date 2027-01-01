@@ -59,4 +59,16 @@ node video/build.js  video/out    # video/out/Hardin-Trips-Training.mp4 and .vtt
 - `video/speak.js`: asks the Hardin Games Worker for the voice, from the Hardin Games site, because the Worker answers only that site. The whole script uses about 3,000 ElevenLabs credits.
 - `video/stage.html`: the page around the phone.
 
-**Don't commit the video or the audio.** This repository is public, and they contain Erik's cloned voice. `video/out/` is ignored.
+`video/out/` is ignored, so the working files stay out of the repository.
+
+## The training page
+
+`/training/` in the repository root is the page the app links to (🔒 → **Training video and guide**, and ⚙️ → **Help**). It's public, like the rest of the site, so it uses only the sample trips and leaves out the admin tools.
+
+```sh
+node video/publish.js video/out   # puts the finished video, captions, cover and chapter times on the page
+node video/page-shots.js          # retakes its phone screenshots (add a name, such as inbox, for just one)
+```
+
+- `training/index.html`: the words. Each **Watch this part** button names a chapter from `video/script.js`, so renaming a chapter there means renaming it here too. A button whose chapter is missing disappears.
+- `video/alex.js`: who the video and these screenshots are shown as.

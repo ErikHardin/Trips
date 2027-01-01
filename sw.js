@@ -23,6 +23,7 @@ self.addEventListener('activate', e => {
 });
 
 const BYPASS_PATTERNS = [
+  '/training/', // the video is fetched in parts, which the cache can't store
   'firebaseio.com',
   'firebasestorage.googleapis.com',
   'identitytoolkit.googleapis.com',

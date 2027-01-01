@@ -6,22 +6,7 @@ const { launch, finishSeed } = require('../lib');
 const scenes = require('./script');
 const OUT = path.resolve(process.argv[2] || 'out'), only = process.argv[3];
 const FR = path.join(OUT, 'frames');
-const ME = { email: 'alex@example.com', displayName: 'Alex', uid: 'u3' };
-
-function seed() {
-  delete require.cache[require.resolve('../seed')];
-  const s = require('../seed')('erik@example.com');
-  const J = s.trips.japan, L = J.logistics;
-  // The narrator's view is a planner's: Alex owns both trips, and travels with Sam
-  J.ownerId = s.trips.portugal.ownerId = ME.email;
-  s.passports.users = { 'alex@example,com': { p1: { name: 'Alex', country: 'US', expiry: '2031-06-14', createdAt: 1 }, p2: { name: 'Sam', country: 'US', expiry: '2029-02-20', createdAt: 2 } } };
-  L.immigration.travelers = [{ name: 'Alex', country: 'US' }, { name: 'Sam', country: 'US' }];
-  L.immigration.countries[0].items[0].travelers = ['Alex', 'Sam'];
-  L.immigrationChecks = { jp_vjw_alex: true };
-  s.trips.portugal.logistics.packingList[0].person = 'Alex'; s.trips.portugal.logistics.packingList[1].person = 'Sam';
-  s.access['alex@example,com'].trips = { portugal: true, japan: true };
-  return s;
-}
+const { ME, seed } = require('./alex');
 
 async function record(session) {
   const mine = scenes.map((s, i) => [s, i]).filter(([s]) => s.session === session);

@@ -6,7 +6,7 @@ A walkthrough of the Trips app for the whole family: how to sign in, find your w
 > 📄 **Printable guides, one for each role:**
 > [Admin guide](Hardin-Trips-Admin-Guide.pdf) · [User guide](Hardin-Trips-User-Guide.pdf) · [Guest guide](Hardin-Trips-Guest-Guide.pdf)
 >
-> 🎬 **Prefer to watch?** There's a four-minute training video. Ask Erik for it, or see [`tools/README.md`](tools/README.md) to rebuild it.
+> 🎬 **Prefer to watch?** The [training page](https://ech-technicalsolutions.com/Trips/training/) has a four-minute video and short steps. In the app, tap 🔒 → **Training video and guide**.
 >
 > This page is the complete guide, the same as the admin PDF. The screenshots use made-up sample trips. Your own trips and names will be different. To regenerate the screenshots and PDFs after the app changes, see [`tools/README.md`](tools/README.md).
 <!-- /only -->
@@ -73,6 +73,7 @@ The request step works the same way with Google and Apple. To try another accoun
 
 ### Installing, signing out and deleting your account
 
+- **Training video:** tap the 🔒 lock, then **Training video and guide**, for a four-minute tour and short steps.<!-- only: admin user --> It's also under ⚙️ → **Help**.<!-- /only -->
 - **Install it like an app:** in Safari, tap **Share → Add to Home Screen**. The app then opens full-screen with its own icon. You can also use the real iPhone app ([section 19](#19-the-iphone-app)).
 - **To sign out**, tap the 🔒 lock in the top-right corner of the home screen, then **Sign out**.
 - **To delete your account**, tap the 🔒 lock, then **Delete account**. You confirm with your sign-in one more time. This removes your sign-in and your access. Trips you created stay in the app for everyone else.
