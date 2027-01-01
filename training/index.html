@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hardin Trips training</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A short video tour and step-by-step guide.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Learn Hardin Trips in four minutes">
+<meta property="og:description" content="A short video tour and step-by-step guide.">
+<meta property="og:url" content="https://ech-technicalsolutions.com/Trips/training/">
+<meta property="og:image" content="https://ech-technicalsolutions.com/Trips/training/img/poster.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<script>
+// Same light/dark choice as the app (Settings → Appearance)
+try { const t = localStorage.getItem('hardinTripsTheme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=DM+Sans:wght@400;600;700&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fffdf9, #1a1d1b); --alt: light-dark(#f5ede2, #242826);
+  --ink: light-dark(#2a2520, #ebeee9); --mute: light-dark(#6b6056, #a9b2ab);
+  --accent: light-dark(#a04f27, #e39a78); --line: light-dark(#e0d5c8, #373d39);
+  --hero: light-dark(#84411f, #4a2717); --hero-mute: #f3dccf; --gold: #f0c869;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 "DM Sans", system-ui, sans-serif; overflow-x: clip; }
+.band { padding-block: clamp(36px, 5vw, 76px); padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
+.in { max-width: 1240px; margin: auto; }
+#bar { position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--hero); z-index: 3; }
+h1, h2 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; line-height: 1.05; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(40px, 5.4vw, 62px); }
+h2 { font-size: clamp(34px, 4vw, 48px); }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+header { background: var(--hero); color: #fff; }
+header.band { padding-top: calc(clamp(20px, 4vw, 56px) + env(safe-area-inset-top, 0px)); }
+header .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+header p { color: var(--hero-mute); margin: 18px 0 0; }
+header small { display: block; margin-top: 18px; font-size: 14px; color: var(--hero-mute); }
+#top, .chap { grid-column: 1 / -1; }
+#top a { display: inline-block; color: #fff; font-weight: 600; padding: 10px 0; text-decoration: none; }
+#top #site { background: #fff; color: #84411f; border-radius: 22px; padding: 10px 20px; }
+#top [hidden] { display: none; }
+#share { margin-top: 22px; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #2b170d; }
+#oops { margin: 12px 0 0; padding: 14px 18px; border-radius: 14px; background: #fff; color: #2a2520; font-size: 16px; }
+#oops button { margin-left: 8px; }
+button { font: 600 16px/1.2 "DM Sans", system-ui, sans-serif; min-height: 44px; padding: 10px 18px; border-radius: 22px; border: 0; background: var(--gold); color: #2a2520; cursor: pointer; }
+.chap { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 10px; }
+.chap button { flex: none; background: #ffffff24; color: #fff; }
+.chap span { color: var(--hero-mute); margin-right: 8px; font-variant-numeric: tabular-nums; }
+.chap button[aria-current=true] { background: #fff; color: #84411f; }
+.chap button[aria-current=true] span { color: #84411f; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+nav { background: var(--bg); border-bottom: 1px solid var(--line); z-index: 2; }
+nav div { display: flex; gap: 4px; overflow-x: auto; padding: 6px max(5vw, 16px); max-width: calc(1240px + 10vw); margin: auto; }
+nav a { flex: none; padding: 10px 12px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 16px; }
+nav a:hover { text-decoration: underline; }
+section:nth-of-type(even) { background: var(--alt); }
+section .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: start; }
+.lead { font-size: 19px; color: var(--mute); margin: 14px 0 20px; }
+.who { display: inline-block; margin: 0 0 12px; padding: 4px 12px; border-radius: 20px; border: 1.5px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 600; }
+ol, ul { padding-left: 1.35em; margin: 26px 0 0; }
+h3 + ul { margin-top: 0; }
+li { margin: 0 0 10px; padding-left: 6px; }
+ol li { font-size: 18px; }
+ol li::marker { font-weight: 700; color: var(--accent); }
+h3 + ul li { color: var(--mute); }
+h3 + ul b { color: var(--ink); }
+.shots { display: flex; gap: clamp(12px, 2vw, 28px); justify-content: center; }
+figure { margin: 0; flex: 0 1 272px; }
+figure img { display: block; width: 100%; height: auto; border-radius: 26px; border: 6px solid #2b211b; background: #faf8f4; }
+figcaption { text-align: center; font-size: 15px; color: var(--mute); margin-top: 10px; }
+section.help { background: var(--hero); color: #fff; padding-bottom: calc(clamp(36px, 5vw, 76px) + env(safe-area-inset-bottom, 0px)); }
+.help .in { display: block; }
+.help dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 28px 40px; margin: 30px 0 0; }
+.help dt { font-weight: 700; font-size: 19px; }
+.help dd { margin: 6px 0 0; color: var(--hero-mute); }
+@media (min-width: 900px) { nav { position: sticky; top: env(safe-area-inset-top, 0px); } }
+@media (min-width: 1000px) { .chap { flex-wrap: wrap; overflow: visible; } }
+@media (max-width: 800px) { header .in, section .in { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<header class="band"><div class="in">
+  <div id="top"><a id="back" href="../" hidden>‹ Back to the app</a><a id="site" href="../">Open Hardin Trips</a></div>
+  <div>
+    <h1>Learn Hardin Trips in four minutes</h1>
+    <p>Watch the whole tour, or jump to the part you need. The written steps are below.</p>
+    <small>Shown with made-up trips, people and bookings.</small>
+    <button type="button" id="share">Share this video</button>
+  </div>
+  <div>
+    <video id="v" controls playsinline preload="metadata" poster="img/poster.jpg" src="tour.mp4?v=2"><track kind="captions" srclang="en" label="English" src="training.vtt?v=2" default></video>
+    <p id="oops" role="status" hidden>The video didn’t load. Check your connection. <button type="button" id="retry">Try again</button></p>
+  </div>
+  <div class="chap" role="group" aria-label="Video chapters"></div>
+</div></header>
+
+<nav aria-label="Guide sections"><div><a href="#start">Sign in</a><a href="#trip">Your trip</a><a href="#plans">Plans and directions</a><a href="#memories">Memories</a><a href="#tabs">Other tabs</a><a href="#share-trip">Sharing</a><a href="#create">New trip</a><a href="#edit">Editing</a><a href="#inbox">Booking Inbox</a><a href="#ready">Getting ready</a><a href="#ai">Ideas and AI</a><a href="#settings">Settings</a><a href="#help">Help</a></div></nav>
+
+<main>
+<section class="band" id="start"><div class="in"><div>
+  <h2>Sign in and find your trips</h2>
+  <p class="lead">Hardin Trips keeps the plans, bookings and memories for every family trip in one place.</p>
+  <button type="button" data-chapter="Signing in"></button>
+  <ol>
+    <li>Open the app and sign in with <b>Google</b>, <b>Apple</b>, or your own <b>email and password</b>.</li>
+    <li>Use the email address Erik added for you. If it isn’t on the list, the app sends him a request and opens by itself once he approves it.</li>
+    <li>Your trips show as cards. A trip that’s happening now comes first, then upcoming trips with a countdown.</li>
+    <li>Tap a card to open the trip. During a trip, the app goes straight to it.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Tap <b>🔒</b> at the top right of the home screen to sign out, or to come back to this page.</li>
+    <li>No iPhone app yet? In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/home.jpg" width="546" height="1036" loading="lazy" alt="Home screen with two trip cards"><figcaption>Your trips</figcaption></figure>
+  <figure><img src="img/account.jpg" width="546" height="1036" loading="lazy" alt="Account sheet with the training link and Sign out"><figcaption>The 🔒 menu</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="trip"><div class="in"><div>
+  <h2>See what’s happening each day</h2>
+  <p class="lead">The Itinerary tab lists every day, grouped by place.</p>
+  <button type="button" data-chapter="The itinerary"></button>
+  <ol>
+    <li>Scroll to see each day with its hotel, weather, sunrise and sunset.</li>
+    <li>Tap a day to open it. The plans run in time order.</li>
+    <li>Look beside the time to see if a plan is booked 📆, paid 💲 or not booked yet 🗓️.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li><b>Expand all</b> opens every day at once.</li>
+    <li>The clock beside each place is the local time there.</li>
+    <li>Your trips still open with no signal. Photo uploads and maps need a connection.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/itinerary.jpg" width="546" height="1036" loading="lazy" alt="Itinerary with day cards, weather and sunrise times"><figcaption>The itinerary</figcaption></figure>
+  <figure><img src="img/day.jpg" width="546" height="1036" loading="lazy" alt="An open day with three plans on a timeline"><figcaption>An open day</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="plans"><div class="in"><div>
+  <h2>Look up a plan and get directions</h2>
+  <p class="lead">Tap any plan on the itinerary for its details.</p>
+  <button type="button" data-chapter="Plans and directions"></button>
+  <ol>
+    <li>Tap the plan, such as a dinner or a tour.</li>
+    <li>Tap <b>Search</b> to look it up on the web.</li>
+    <li>Tap <b>Maps</b>, then choose Apple Maps, Google Maps or Waze.</li>
+    <li>Tap <b>Reminder</b> to turn its reminder on or off, just for you.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Tap a hotel check-in or rental car for its <b>confirmation number</b>, with a button to copy it.</li>
+    <li>Reminders come through the iPhone app.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/activity.jpg" width="546" height="1036" loading="lazy" alt="Details for a dinner, with Search, Maps, Memories and Reminder"><figcaption>A plan’s details</figcaption></figure>
+  <figure><img src="img/maps.jpg" width="546" height="1036" loading="lazy" alt="Choice of Apple Maps, Google Maps or Waze"><figcaption>Directions</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="memories"><div class="in"><div>
+  <h2>Save notes, photos and videos</h2>
+  <p class="lead">Add a memory to one plan, or to the whole day.</p>
+  <button type="button" data-chapter="Memories"></button>
+  <ol>
+    <li>Open a day or tap a plan, then tap <b>Memories</b>.</li>
+    <li>Write what you thought, or a tip for next time.</li>
+    <li>Tap <b>Add Photos &amp; Videos</b> to attach some from your phone.</li>
+    <li>Tap <b>Save Memory</b>. Everyone on the trip can see it.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Tap a photo to see it full screen. Pinch or double-tap to zoom in.</li>
+    <li>You can edit or delete a memory later.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/memories.jpg" width="546" height="1036" loading="lazy" alt="Memories for a dinner, with a box to add another"><figcaption>Memories</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="tabs"><div class="in"><div>
+  <h2>Use the other tabs</h2>
+  <p class="lead">They run along the top of each trip.</p>
+  <button type="button" data-chapter="The other tabs"></button>
+  <ul>
+    <li><b>Overview</b> has the flights, hotels and memories in one place.</li>
+    <li><b>Wishlist</b> holds ideas that aren’t on the plan yet. Type a name, add a note or link if you like, and tap <b>＋ Add to Wishlist</b>.</li>
+    <li><b>Changes</b> shows who changed what, and when.</li>
+    <li><b>Logistics</b> is for people planning the trip. See <a href="#ready" style="color:var(--accent)">Getting ready</a>.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/wishlist.jpg" width="546" height="1036" loading="lazy" alt="Wishlist with ideas and a form to add one"><figcaption>Wishlist</figcaption></figure>
+  <figure><img src="img/changes.jpg" width="546" height="1036" loading="lazy" alt="List of recent changes with names and times"><figcaption>Changes</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="share-trip"><div class="in"><div>
+  <h2>Share a trip with a friend</h2>
+  <p class="lead">They can look, but they can’t change anything.</p>
+  <button type="button" data-chapter="Sharing a trip"></button>
+  <ol>
+    <li>Open the trip’s <b>Itinerary</b> tab and tap <b>Share</b>.</li>
+    <li>Send the link by text or email. They don’t need to sign in.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Anyone with the link can open the trip, so send it only to people you trust.</li>
+    <li>The link shows the itinerary and highlights. It never shows confirmation numbers.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/shared.jpg" width="546" height="1036" loading="lazy" alt="Shared trip showing its highlights"><figcaption>What your friend sees</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="create"><div class="in"><div>
+  <p class="who">If you plan trips</p>
+  <h2>Create a trip</h2>
+  <p class="lead">Start with a name and dates. You can fill in the rest later.</p>
+  <button type="button" data-chapter="Create a trip"></button>
+  <ol>
+    <li>Tap <b>＋ Add New Trip</b> at the bottom of the home screen, then open <b>Add New Trip</b>.</li>
+    <li>Enter a name and an emoji. Flags work well.</li>
+    <li>Choose the start and end dates.</li>
+    <li>Tap <b>Create Trip &amp; Generate Days</b>. You get a card for every day.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul><li>Don’t see the button? Ask Erik to let you create trips.</li></ul>
+</div><div class="shots">
+  <figure><img src="img/create.jpg" width="546" height="1036" loading="lazy" alt="Add New Trip form filled in for Italy"><figcaption>A new trip</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="edit"><div class="in"><div>
+  <h2>Change a day’s plans</h2>
+  <p class="lead">Add, move or remove plans without leaving the itinerary.</p>
+  <button type="button" data-chapter="Edit a day"></button>
+  <ol>
+    <li>Open a day and tap <b>Edit</b>.</li>
+    <li>Tap <b>＋ Add Activity</b> to add a plan, or <b>▲ ▼</b> to move one.</li>
+    <li>Set the time, such as 7:30pm, and the booking status.</li>
+    <li>Tap <b>Save</b>.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>When you remove a plan, you can move it to the Wishlist.</li>
+    <li>If you close without saving, the app checks with you first.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/edit.jpg" width="546" height="1036" loading="lazy" alt="Quick editor with three plans, times and statuses"><figcaption>The day editor</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="inbox"><div class="in"><div>
+  <p class="who">If you plan trips</p>
+  <h2>Forward your bookings</h2>
+  <p class="lead">The app reads your confirmation emails, so you don’t have to type them in.</p>
+  <button type="button" data-chapter="The Booking Inbox"></button>
+  <ol>
+    <li>Tap <b>⚙️</b>, then <b>Booking Inbox</b>, to find the address to forward to.</li>
+    <li>Forward a flight, hotel, car or reservation email from the address you sign in with.</li>
+    <li>Check the details and the trip it picked.</li>
+    <li>Tap <b>Add to Trip</b>.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>The address in the picture is an example. Use the one in your app.</li>
+    <li>If a detail is wrong, tap <b>Edit booking</b> before you add it.</li>
+    <li>Forward schedule changes too. The app updates the flight that’s already there.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/inbox.jpg" width="546" height="1036" loading="lazy" alt="Booking Inbox with a booking ready to add"><figcaption>Booking Inbox</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="ready"><div class="in"><div>
+  <p class="who">If you plan trips</p>
+  <h2>Get ready to go</h2>
+  <p class="lead">Open the Logistics tab on an upcoming trip.</p>
+  <button type="button" data-chapter="Getting ready"></button>
+  <ul>
+    <li><b>Bookings</b> has your flights, hotels and cars. Tap one for its confirmation number.</li>
+    <li><b>Booking Checklist</b> shows what you still need to book.</li>
+    <li><b>Packing List</b> gives everyone their own list to tick off.</li>
+    <li><b>Immigration</b> lists the entry rules and forms for each country, and checks your passport dates.</li>
+  </ul>
+  <h3>Good to know</h3>
+  <ul><li><b>Confirm entry rules on the official site before you travel.</b> The app finds them with AI, which can be wrong.</li></ul>
+</div><div class="shots">
+  <figure><img src="img/bookings.jpg" width="546" height="1036" loading="lazy" alt="Bookings with flights and hotels"><figcaption>Bookings</figcaption></figure>
+  <figure><img src="img/immigration.jpg" width="546" height="1036" loading="lazy" alt="Immigration steps for Japan"><figcaption>Immigration</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="ai"><div class="in"><div>
+  <p class="who">If you plan trips</p>
+  <h2>Get ideas, or just ask</h2>
+  <p class="lead">Let the app suggest things to do, or make a change for you.</p>
+  <button type="button" data-chapter="Let the app help"></button>
+  <ol>
+    <li>In Logistics, open <b>Recommendations</b> for things to do and places to eat on your dates.</li>
+    <li>Like one? Tap <b>Add to day</b>.</li>
+    <li>To change a trip in your own words, tap <b>⚙️</b>, then <b>AI Trip Assistant</b>.</li>
+    <li>Choose the trip, type the change and tap <b>Ask Assistant</b>.</li>
+    <li>Check the preview, then tap <b>Apply Changes</b>. Nothing is saved until you do.</li>
+  </ol>
+</div><div class="shots">
+  <figure><img src="img/recommendations.jpg" width="546" height="1036" loading="lazy" alt="Recommendations for a stop in Japan"><figcaption>Recommendations</figcaption></figure>
+  <figure><img src="img/assistant.jpg" width="546" height="1036" loading="lazy" alt="AI Trip Assistant with a request typed in"><figcaption>AI Trip Assistant</figcaption></figure>
+</div></div></section>
+
+<section class="band" id="settings"><div class="in"><div>
+  <h2>Make it yours</h2>
+  <p class="lead">Choose your notifications, and light or dark mode.</p>
+  <button type="button" data-chapter="Make it yours"></button>
+  <ol>
+    <li>Tap <b>⚙️</b>, then <b>Notifications</b>, to pick reminders, when to leave, flight changes and more.</li>
+    <li>Scroll to <b>Appearance</b> and choose Auto, Light or Dark.</li>
+  </ol>
+  <h3>Good to know</h3>
+  <ul>
+    <li>Notifications and home screen widgets need the iPhone app. Ask Erik for an invite.</li>
+    <li>No ⚙️ on your home screen? Dark mode follows your phone, and you can turn off a plan’s reminder by tapping the plan.</li>
+  </ul>
+</div><div class="shots">
+  <figure><img src="img/notifications.jpg" width="546" height="1036" loading="lazy" alt="Notification choices"><figcaption>Notifications</figcaption></figure>
+  <figure><img src="img/dark.jpg" width="546" height="1036" loading="lazy" alt="The itinerary in dark mode"><figcaption>Dark mode</figcaption></figure>
+</div></div></section>
+
+<section class="band help" id="help"><div class="in">
+  <h2>If something isn’t working</h2>
+  <dl>
+    <div><dt>I can’t sign in</dt><dd>Use the same email address Erik added for you. If you forgot your password, type your email and tap Forgot password?</dd></div>
+    <div><dt>I can’t find a trip</dt><dd>You see only the trips you created and the ones shared with you. Ask Erik to share the one you’re missing.</dd></div>
+    <div><dt>I can’t see the Logistics tab</dt><dd>It shows on upcoming and current trips, and only for people who can manage the trip.</dd></div>
+    <div><dt>I don’t see a change</dt><dd>Tap 🔄 at the top of the trip to refresh it.</dd></div>
+    <div><dt>The app says I’m offline</dt><dd>You can keep reading your trips. Edits you make are sent when you’re back online.</dd></div>
+    <div><dt>I changed something by mistake</dt><dd>There’s no undo, but the Changes tab shows what it said before, so you can put it back.</dd></div>
+  </dl>
+</div></section>
+</main>
+
+<script>
+// Filled in by docs/training/tools/video/publish.js
+const CHAPTERS = [[0,"Welcome"],[12.44,"Signing in"],[27.68,"Your trips"],[41.84,"The itinerary"],[55.32,"Plans and directions"],[67.84,"Memories"],[80.2,"The other tabs"],[93.44,"Sharing a trip"],[101.4,"Planning a trip"],[107.04,"Create a trip"],[117.32,"Edit a day"],[128.72,"The Booking Inbox"],[143.4,"Getting ready"],[157.44,"Let the app help"],[179.8,"Make it yours"],[199.16,"Happy travels"]];
+
+const $ = id => document.getElementById(id);
+const v = $('v'), row = document.querySelector('.chap');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+const chips = CHAPTERS.map(([t, name]) => {
+  const b = document.createElement('button'), s = document.createElement('span');
+  b.type = 'button'; b.dataset.t = t; s.textContent = clock(t); b.append(s, name);
+  return b;
+});
+row.append(...chips);
+document.querySelectorAll('[data-chapter]').forEach(b => {
+  const c = CHAPTERS.find(c => c[1] === b.dataset.chapter);
+  if (!c) return b.remove();
+  b.dataset.t = c[0]; b.textContent = `Watch this part, ${clock(c[0])}`;
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  v.currentTime = +b.dataset.t + 0.05; v.play().catch(() => {});
+  v.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+});
+
+// Opened from the app: show the way back
+if (new URLSearchParams(location.search).has('app')) { $('back').hidden = false; $('site').hidden = true; }
+
+v.addEventListener('error', () => { $('oops').hidden = false; });
+v.addEventListener('loadedmetadata', () => { $('oops').hidden = true; });
+$('retry').addEventListener('click', () => { $('oops').hidden = true; v.load(); });
+
+const url = 'https://ech-technicalsolutions.com/Trips/training/';
+$('share').addEventListener('click', async () => {
+  const b = $('share');
+  if (navigator.share) try { return await navigator.share({ title: 'Learn Hardin Trips in four minutes', url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; setTimeout(() => { b.textContent = 'Share this video'; }, 2500); } catch { b.textContent = url; }
+});
+
+let now = -1;
+v.addEventListener('timeupdate', () => {
+  const i = chips.findLastIndex(b => +b.dataset.t <= v.currentTime); if (i === now || i < 0) return; now = i;
+  chips.forEach((b, j) => b.setAttribute('aria-current', j === i));
+  row.scrollTo({ left: chips[i].offsetLeft - row.offsetLeft - 16, behavior: calm ? 'auto' : 'smooth' });
+});
+</script>
+</body>
+</html>

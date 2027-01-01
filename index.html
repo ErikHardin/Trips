@@ -2443,6 +2443,17 @@ input[type="date"].form-input::-webkit-datetime-edit-fields-wrapper { padding: 0
       </div>
     </div>
 
+    <!-- TRAINING (everyone) -->
+    <div class="admin-group-header">Help</div>
+    <div class="admin-section">
+      <a class="admin-panel" href="training/?app=1" style="display:block;text-decoration:none;">
+        <div class="admin-panel-header">
+          <div class="admin-section-title">Training Video and Guide</div>
+          <div class="admin-panel-toggle" aria-hidden="true">›</div>
+        </div>
+      </a>
+    </div>
+
     <!-- APPEARANCE (everyone) -->
     <div class="admin-group-header">Display</div>
     <div class="admin-section" style="padding-bottom:20px;">
@@ -2880,7 +2891,7 @@ function setupOfflineDetection() {
 </script>
 
 <script>
-window.BUILD_INFO = { prNumber: 457 };
+window.BUILD_INFO = { prNumber: 459 };
 // CARTO now requires a key on basemap tile requests; domain-restricted to this app's hosts in the CARTO dashboard.
 const CARTO_API_KEY = 'cb1_2v4s_1_3be512d8ae28ce0b156016b3';
 const CARTO_TILE_URL = `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
@@ -4060,6 +4071,7 @@ window.openAccountSheet = function() {
       <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:600;margin-bottom:4px;">Account</div>
       <div style="font-size:13px;color:var(--muted);margin-bottom:20px;word-break:break-all;">${escHtml(email)}</div>
       <div style="display:flex;flex-direction:column;gap:10px;">
+        <a href="training/?app=1" style="padding:14px;background:var(--sand);color:var(--ink);border-radius:14px;font-size:15px;font-weight:500;text-align:center;text-decoration:none;">🎓 Training video and guide</a>
         <button id="accountSignOutBtn" style="padding:14px;background:var(--terracotta);color:white;border:none;border-radius:14px;font-size:15px;font-weight:500;cursor:pointer;">Sign out</button>
         ${canDelete ? '<button id="accountDeleteBtn" style="padding:14px;background:none;border:1px solid var(--border);border-radius:14px;font-size:15px;color:var(--terracotta);cursor:pointer;">Delete account</button>' : ''}
         <button id="accountCancelBtn" style="padding:10px;background:none;border:none;font-size:14px;color:var(--muted);cursor:pointer;">Cancel</button>

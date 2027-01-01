@@ -108,7 +108,7 @@ async function build(browser, marked, role, title, coverImg, src) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Hardin Trips — ${title}</title>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
     <style>${CSS}</style></head><body>${cover}${body}</body></html>`;
-  const tmp = path.join(DIR, '.pdf-build.html');
+  const tmp = path.join(DIR, '.pdf-build-' + role + '.html');
   fs.writeFileSync(tmp, html);
 
   const page = await browser.newPage();
