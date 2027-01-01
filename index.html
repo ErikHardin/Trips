@@ -515,6 +515,30 @@ body {
 .day-card.open .day-chevron { transform: rotate(90deg); }
 .day-body { display: none; padding: 12px 14px 14px; }
 .day-card.open .day-body { display: block; animation: fadeSlide 0.2s ease; }
+/* iPhone Duo, unfolded. Home: two trip cards to a row. Itinerary with the phone
+   sideways: days on the left, the picked day on the right of the fold
+   (body.duo-days is set by _syncDuoDay). By size, so an iPad and a folded Duo
+   keep the one-column pages. */
+.duo-day-title { display: none; }
+@media (min-width: 600px) and (max-width: 740px) and (min-height: 700px),
+       (min-width: 800px) and (max-width: 1000px) and (min-height: 540px) and (max-height: 740px) {
+  #tripsList, #tripsList .admin-trip-group-body:not([style*="none"]) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  #tripsList { padding: 0 16px; }
+  #tripsList > .admin-trip-group, #tripsList > .add-trip-btn { grid-column: 1 / -1; }
+  #tripsList .trip-card { margin: 0; }
+  #tripsList > .admin-trip-group, #tripsList > .add-trip-btn { margin-left: 0 !important; margin-right: 0 !important; width: 100%; }
+}
+body.duo-days #tripItineraryPanel { width: 52%; }
+body.duo-days .expand-all-row { display: none; }
+body.duo-days .day-card.open { border-color: var(--terracotta); box-shadow: 0 0 0 1px var(--terracotta); }
+body.duo-days .day-card.open > .day-header { border-bottom-color: transparent; }
+body.duo-days .day-card.open .day-body {
+  position: fixed; left: 52%; right: 0; top: var(--duo-top, 0px); bottom: 0; overflow-y: auto;
+  padding: 18px 18px 40px; background: var(--warm-white); border-left: 1px solid var(--border); animation: none;
+}
+body.duo-days .duo-day-title { display: block; margin-bottom: 14px; }
+.duo-day-title b { display: block; font-family: 'Cormorant Garamond', serif; font-size: 24px; font-weight: 600; color: var(--ink); line-height: 1.15; }
+.duo-day-title span { font-size: 12px; color: var(--muted); }
 @keyframes fadeSlide { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 .day-card.today-card > .day-header { border-left: 3px solid var(--accent); background: rgba(188,111,79,0.06); }
 .today-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; color: var(--accent); text-transform: uppercase; padding: 2px 6px; border: 1px solid currentColor; border-radius: 4px; white-space: nowrap; }
@@ -2891,7 +2915,7 @@ function setupOfflineDetection() {
 </script>
 
 <script>
-window.BUILD_INFO = { prNumber: 459 };
+window.BUILD_INFO = { prNumber: 460 };
 // CARTO now requires a key on basemap tile requests; domain-restricted to this app's hosts in the CARTO dashboard.
 const CARTO_API_KEY = 'cb1_2v4s_1_3be512d8ae28ce0b156016b3';
 const CARTO_TILE_URL = `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`;
@@ -3820,7 +3844,7 @@ window.handleWidgetLink = function(url, tries) {
   // After openTrip's own scroll to today, for a tap on tomorrow's plans
   setTimeout(() => {
     const card = document.getElementById('dc-' + dayId);
-    if (card) { card.classList.add('open'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (card) { card.classList.add('open'); _pickDuoDay(card.id); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }, 300);
   const wine = q.get('wine') === '1' && _canLogWine();
   if (q.get('maps') !== '1' && !wine) return;
@@ -6514,6 +6538,7 @@ function renderTripItinerary(trip) {
           </div>
         </div>
         <div class="day-body">
+          <div class="duo-day-title"><b>${escHtml(_cardTitle(day, move))}</b><span>${escHtml([[dowFull, day.dateNum, day.dateMonth].filter(Boolean).join(' '), day.hotel ? _cardHotel(day) : ''].filter(Boolean).join(' · '))}</span></div>
           <div class="day-actions">${_canEdit && can('editItinerary') ? `<button class="day-action-btn edit" onclick="openQuickActivityEditor('${dayId}')">✏️ Edit</button>` : ''}${(() => { const dailyNoteCount = Object.keys(allTrips[currentTripId]?.days?.[dayId]?.notes?.['__daily__'] || {}).length; const _t = _dayTitle(trip, dayId, day); const dailyLabel = escAttr((day.dateNum||'') + ' ' + (day.dateMonth||'') + (_t ? ' — ' + _t : '')); return `<button class="day-action-btn" onclick="openNotes('${dayId}','__daily__','${dailyLabel}')">📝 Memories${dailyNoteCount > 0 ? ` <span class="mem-count">${dailyNoteCount}</span>` : ''}</button>`; })()}${spendBadge}</div>
           ${sides ? _moveSplitHTML(trip, move, day, activityItems, sides) : (activitiesHTML ? `<div class="day-rail"><div class="activity-list">${activitiesHTML}</div></div>` : '')}
         </div>
@@ -6638,6 +6663,7 @@ function renderTripItinerary(trip) {
   }
   _openCards.forEach(id => document.getElementById(id)?.classList.add('open'));
   _syncExpandAllBtn();
+  _syncDuoDay();
   panel.scrollTop = _savedScroll;
 }
 
@@ -6654,6 +6680,7 @@ function highlightToday(trip) {
     dateCol.appendChild(badge);
   }
   card.classList.add('open');
+  _syncDuoDay();
   if (!_todayScrolled) {
     _todayScrolled = true;
     setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
@@ -7277,9 +7304,38 @@ function renderShareHighlights(trip) {
 }
 
 window.toggleDay = function(id) {
-  document.getElementById(id).classList.toggle('open');
+  const card = document.getElementById(id);
+  if (document.body.classList.contains('duo-days')) { _pickDuoDay(id); return; }
+  if (card.classList.toggle('open')) _pickDuoDay(id);
   _syncExpandAllBtn();
 };
+
+// ── iPhone Duo, unfolded and sideways: one day is always open, and its card's
+// body is shown in the right half (the CSS moves it; the markup stays in the card) ──
+const _duoMQ = window.matchMedia('(min-width: 800px) and (max-width: 1000px) and (min-height: 540px) and (max-height: 740px)');
+let _duoPick = null;   // the day last opened by hand: { tripId, id }
+function _pickDuoDay(id) {
+  _duoPick = { tripId: String(currentTripId), id };
+  _syncDuoDay(true);
+}
+function _syncDuoDay(toTop) {
+  const cards = [...document.querySelectorAll('#tripItineraryPanel .day-card')];
+  const on = _duoMQ.matches && cards.length > 0;
+  document.body.classList.toggle('duo-days', on);
+  if (!on) return;
+  // The day picked in this trip, else today, else the first day
+  const mine = _duoPick && _duoPick.tripId === String(currentTripId) ? cards.find(c => c.id === _duoPick.id) : null;
+  const show = mine || cards.find(c => c.classList.contains('today-card')) || cards[0];
+  cards.forEach(c => c.classList.toggle('open', c === show));
+  _syncExpandAllBtn();
+  const sc = document.getElementById('tripItineraryPanel').closest('.scroll-content');
+  const top = sc.getBoundingClientRect().top;
+  if (top > 0) document.body.style.setProperty('--duo-top', top + 'px');
+  if (toTop) show.querySelector('.day-body').scrollTop = 0;
+}
+window.addEventListener('resize', () => _syncDuoDay());
+// Also when the trip screen appears or its header changes height
+new ResizeObserver(() => _syncDuoDay()).observe(document.getElementById('tripItineraryPanel').closest('.scroll-content'));
 // "Expand all" while any day is closed, "Collapse all" once every day is open
 function _syncExpandAllBtn() {
   const btn = document.getElementById('expandAllDaysBtn');
@@ -11028,6 +11084,7 @@ window.saveQuickActivityEdit = async function() {
 
   // The re-render this save triggers keeps open days open; open this one too
   document.getElementById('dc-' + quickEditingDayId)?.classList.add('open');
+  _pickDuoDay('dc-' + quickEditingDayId);
   try {
     await window._set(
       window._ref(window._db, `trips/${quickEditingTripId}/days/${quickEditingDayId}`),
